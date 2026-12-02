@@ -1426,6 +1426,15 @@ def _split_words(value: str) -> list[str]:
     return value.split()
 
 
+@dataclass(slots=True)
+class _Box:
+    name: str
+
+
+def _to_box(name: str) -> _Box:
+    return _Box(name)
+
+
 def test_parser_opt_coerces_input_then_calls_parser(tmp_path: Path) -> None:
     captured: dict[str, object] = {}
 
@@ -1546,6 +1555,16 @@ def test_parser_on_tuple_rejected() -> None:
 
     with pytest.raises(YeetrError, match="list/tuple"):
         yeetr.run(main, argv=["1", "2"])
+
+
+def test_parser_on_keyword_only_dataclass_parameter() -> None:
+    captured: dict[str, object] = {}
+
+    def main(*, box: Annotated[_Box, Opt(parser=_to_box)]) -> None:
+        captured["box"] = box
+
+    yeetr.run(main, argv=["--box", "name"])
+    assert captured == {"box": _Box("name")}
 
 
 def test_parser_on_var_positional_rejected() -> None:

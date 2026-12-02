@@ -1102,6 +1102,10 @@ def _build_parser(
         if param.kind is Parameter.VAR_POSITIONAL:
             infos.append(_add_var_positional(parser, param))
             continue
+        _, metadata = _unwrap_annotated(param.annotation)
+        if metadata is not None and metadata.parser is not None:
+            infos.append(_add_parameter(parser, param))
+            continue
         dataclass_type = _dataclass_type_from(param.annotation)
         if dataclass_type is not None:
             if param.kind is Parameter.KEYWORD_ONLY:
