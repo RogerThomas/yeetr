@@ -24,8 +24,8 @@ yeet app.py input.pdf -w 8
 ```
 
 `Arg` accepts `help`, `metavar`, `min` (only meaningful on [variadic `*args`](parameter-types.md#variadic-positional-args-args)),
-[`converter`](parameter-types.md#derived-types-converter), and the [path validators](path-validators.md). `Opt` accepts
-`alias`, `aliases`, `help`, `metavar`, `envvar`, `hidden`, [`converter`](parameter-types.md#derived-types-converter), and the
+[`parser`](parameter-types.md#derived-types-parser), and the [path validators](path-validators.md). `Opt` accepts
+`alias`, `aliases`, `help`, `metavar`, `envvar`, `hidden`, [`parser`](parameter-types.md#derived-types-parser), and the
 [path validators](path-validators.md) too. Mixing them (e.g. `Opt` on a
 positional or `Arg` on a keyword-only parameter) raises a clear `YeetrError`.
 

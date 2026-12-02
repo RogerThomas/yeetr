@@ -18,15 +18,15 @@
   parse their standard string forms.
 - `*args: T` becomes a trailing variadic positional argument; `Arg(min=1)`
   requires at least one value.
-- A single `dataclass`/`NamedTuple` parameter without `converter=` is unpacked into the CLI: its
+- A single `dataclass`/`NamedTuple` parameter without `parser=` is unpacked into the CLI: its
   `Arg` fields become positional args, everything else becomes `--options`.
 - `Opt(envvar="NAME")` falls back to an environment variable when the flag
   is omitted.
 - `Opt(hidden=True)` still parses but is hidden from `--help`.
 - `exists`/`file_okay`/`dir_okay`/`readable`/`writable` validate `Path`
   parameters (and `Path`-typed lists, tuples, and `*args`) at parse time.
-- `Arg(converter=...)`/`Opt(converter=...)` run a custom converter: the CLI string
-  is coerced to the converter's annotated input type, then the converter produces
-  the final value. The converter runs once on the single CLI value, never per
-  item. Its default goes on the converter's parameter (only `= None` is allowed
+- `Arg(parser=...)`/`Opt(parser=...)` run a custom parser: the CLI string
+  is coerced to the parser's annotated input type, then the parser produces
+  the final value. The parser runs once on the single CLI value, never per
+  item. Its default goes on the parser's parameter (only `= None` is allowed
   on the function's). Not supported on `*args`.

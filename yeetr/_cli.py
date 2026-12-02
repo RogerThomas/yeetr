@@ -15,7 +15,7 @@ from typing import get_args, get_origin
 from rich.console import Console
 from rich.text import Text
 
-from ._runner import converter_input_type, run
+from ._runner import parser_input_type, run
 
 
 def _logo_text(style: str) -> Text:
@@ -128,9 +128,9 @@ def _main_accepts_string_positional(module: types.ModuleType) -> bool:
             param.POSITIONAL_OR_KEYWORD,
             param.VAR_POSITIONAL,
         ):
-            converter_input = converter_input_type(hints_with_metadata.get(param.name), param.name)
-            if converter_input is not None:
-                return _is_str_type(converter_input)
+            parser_input = parser_input_type(hints_with_metadata.get(param.name), param.name)
+            if parser_input is not None:
+                return _is_str_type(parser_input)
             return _is_str_type(hints.get(param.name))
         if param.kind is param.KEYWORD_ONLY:
             return False

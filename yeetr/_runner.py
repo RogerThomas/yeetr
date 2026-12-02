@@ -54,7 +54,7 @@ _UNSET = _Unset()
 
 
 @dataclass(frozen=True, slots=True)
-class _ConverterDefault:
+class _ParserDefault:
     raw: Any
 
 
@@ -98,7 +98,7 @@ class _ParamInfo:  # pylint: disable=too-many-instance-attributes
     default: Any = None
     parent_name: str | None = None
     parent_type: Any = None
-    converter: Callable[..., object] | None = None
+    custom_parser: Callable[..., object] | None = None
 
 
 def _is_enum_type(target: Any) -> bool:
@@ -215,7 +215,7 @@ def _merge_arg(outer: Arg, inner: Arg) -> Arg:
         dir_okay=outer.dir_okay and inner.dir_okay,
         readable=outer.readable or inner.readable,
         writable=outer.writable or inner.writable,
-        converter=outer.converter if outer.converter is not None else inner.converter,
+        parser=outer.parser if outer.parser is not None else inner.parser,
     )
 
 
@@ -232,7 +232,7 @@ def _merge_opt(outer: Opt, inner: Opt) -> Opt:
         dir_okay=outer.dir_okay and inner.dir_okay,
         readable=outer.readable or inner.readable,
         writable=outer.writable or inner.writable,
-        converter=outer.converter if outer.converter is not None else inner.converter,
+        parser=outer.parser if outer.parser is not None else inner.parser,
     )
 
 
@@ -520,75 +520,75 @@ def _coerce_tuple_value(
     return values
 
 
-def _apply_converter(
+def _apply_custom_parser(
     value: Any,
-    converter: Callable[..., object],
+    custom_parser: Callable[..., object],
     param_name: str,
     raw: str,
 ) -> Any:
     try:
-        return converter(value)
+        return custom_parser(value)
     except (ValueError, TypeError) as exc:
         raise argparse.ArgumentTypeError(
             f"invalid value for {param_name!r}: {raw!r} ({exc})",
         ) from exc
 
 
-def _resolve_converter_input_type(converter: Callable[..., object], param_name: str) -> Any:
+def _resolve_parser_input_type(custom_parser: Callable[..., object], param_name: str) -> Any:
     try:
-        converter_sig = inspect.signature(converter)
+        parser_sig = inspect.signature(custom_parser)
     except (TypeError, ValueError) as exc:
-        raise YeetrError(f"converter for {param_name!r} must take exactly one argument") from exc
-    converter_params = list(converter_sig.parameters.values())
+        raise YeetrError(f"parser for {param_name!r} must take exactly one argument") from exc
+    parser_params = list(parser_sig.parameters.values())
     bad_kinds = {Parameter.KEYWORD_ONLY, Parameter.VAR_KEYWORD}
-    if len(converter_params) != 1 or converter_params[0].kind in bad_kinds:
-        raise YeetrError(f"converter for {param_name!r} must take exactly one argument")
-    only = converter_params[0]
+    if len(parser_params) != 1 or parser_params[0].kind in bad_kinds:
+        raise YeetrError(f"parser for {param_name!r} must take exactly one argument")
+    only = parser_params[0]
     if only.annotation is Parameter.empty:
         raise YeetrError(
-            f"converter for {param_name!r} has an untyped parameter; add a type annotation",
+            f"parser for {param_name!r} has an untyped parameter; add a type annotation",
         )
     annotation = only.annotation
     if isinstance(annotation, str):
-        hint_source = converter if inspect.isroutine(converter) else converter.__call__
+        hint_source = custom_parser if inspect.isroutine(custom_parser) else custom_parser.__call__
         annotation = typing.get_type_hints(hint_source)[only.name]
     input_type = _resolve_type_alias(annotation)
     if input_type is bool or get_origin(input_type) in {list, tuple}:
         raise YeetrError(
-            f"converter for {param_name!r} takes {_type_name(input_type)!r}; "
-            "bool, list, and tuple converter input types are not supported",
+            f"parser for {param_name!r} takes {_type_name(input_type)!r}; "
+            "bool, list, and tuple parser input types are not supported",
         )
     return input_type
 
 
-def _converter_default(converter: Callable[..., object]) -> _ConverterDefault | None:
-    converter_params = list(inspect.signature(converter).parameters.values())
-    only = converter_params[0]
+def _parser_default(custom_parser: Callable[..., object]) -> _ParserDefault | None:
+    parser_params = list(inspect.signature(custom_parser).parameters.values())
+    only = parser_params[0]
     if only.default is Parameter.empty:
         return None
-    return _ConverterDefault(only.default)
+    return _ParserDefault(only.default)
 
 
-def converter_input_type(annotation: Any, param_name: str) -> Any | None:
-    """Return the input type of the parameter's ``converter``, or ``None`` if it has none."""
+def parser_input_type(annotation: Any, param_name: str) -> Any | None:
+    """Return the input type of the parameter's ``parser``, or ``None`` if it has none."""
     _, metadata = _unwrap_annotated(annotation)
-    if metadata is None or metadata.converter is None:
+    if metadata is None or metadata.parser is None:
         return None
-    return _resolve_converter_input_type(metadata.converter, param_name)
+    return _resolve_parser_input_type(metadata.parser, param_name)
 
 
 def _type_caster(
     target: Any,
     param_name: str,
     path_checks: _PathChecks | None = None,
-    converter: Callable[..., object] | None = None,
+    custom_parser: Callable[..., object] | None = None,
 ) -> Callable[[str], Any]:
     def cast(raw: str) -> Any:
         value = _coerce_nested_value(raw, target, param_name)
         if target is Path and path_checks is not None and path_checks.is_active():
             value = _apply_path_checks(value, path_checks)
-        if converter is not None:
-            return _apply_converter(value, converter, param_name, raw)
+        if custom_parser is not None:
+            return _apply_custom_parser(value, custom_parser, param_name, raw)
         return value
 
     cast.__name__ = getattr(target, "__name__", "value")
@@ -649,9 +649,9 @@ def _add_var_positional(
         )
 
     arg_meta = metadata if isinstance(metadata, Arg) else None
-    if arg_meta is not None and arg_meta.converter is not None:
+    if arg_meta is not None and arg_meta.parser is not None:
         raise YeetrError(
-            f"converter= is not supported on variadic positional parameter {param.name!r}.",
+            f"parser= is not supported on variadic positional parameter {param.name!r}.",
         )
     help_text = arg_meta.help if arg_meta is not None else None
     metavar = arg_meta.metavar if arg_meta is not None else None
@@ -713,31 +713,31 @@ def _add_parameter(  # pylint: disable=too-many-locals
             "use `Arg` for positional parameters.",
         )
 
-    converter = metadata.converter if metadata is not None else None
+    custom_parser = metadata.parser if metadata is not None else None
     display_default = default
-    if converter is not None:
-        effective = _resolve_converter_input_type(converter, param.name)
+    if custom_parser is not None:
+        effective = _resolve_parser_input_type(custom_parser, param.name)
         if has_default and default is not None:
             raise YeetrError(
-                f"Parameter {param.name!r} uses converter=, so only `= None` is allowed "
-                f"here; put any other default on the converter's parameter.",
+                f"Parameter {param.name!r} uses parser=, so only `= None` is allowed "
+                f"here; put any other default on the parser's parameter.",
             )
-        converter_default = _converter_default(converter)
-        if converter_default is not None:
+        parser_default = _parser_default(custom_parser)
+        if parser_default is not None:
             if has_default:
                 raise YeetrError(
-                    f"Parameter {param.name!r} has `= None` and its converter has a "
+                    f"Parameter {param.name!r} has `= None` and its parser has a "
                     f"default; keep only one.",
                 )
             has_default = True
-            default = converter_default
-            display_default = converter_default.raw
+            default = parser_default
+            display_default = parser_default.raw
 
     origin = get_origin(effective)
     is_list = origin is list
     is_tuple = origin is tuple
-    is_literal = converter is None and origin is Literal
-    is_enum = converter is None and _is_enum_type(effective)
+    is_literal = custom_parser is None and origin is Literal
+    is_enum = custom_parser is None and _is_enum_type(effective)
 
     _validate_parameter_types(effective, is_list, is_tuple, param.name)
 
@@ -769,7 +769,7 @@ def _add_parameter(  # pylint: disable=too-many-locals
         path_checks=path_checks,
         has_default=has_default,
         default=default,
-        converter=converter,
+        custom_parser=custom_parser,
     )
 
     if is_keyword_only:
@@ -790,7 +790,7 @@ def _add_parameter(  # pylint: disable=too-many-locals
             metavar=metavar,
             path_checks=path_checks,
             envvar_active=envvar is not None,
-            converter=converter,
+            custom_parser=custom_parser,
         )
         long_flag, aliases = _split_flags_for_display(param.name, flags, effective, default)
         info.long_flag = long_flag
@@ -809,7 +809,7 @@ def _add_parameter(  # pylint: disable=too-many-locals
             help_text=help_text,
             metavar=metavar,
             path_checks=path_checks,
-            converter=converter,
+            custom_parser=custom_parser,
         )
     return info
 
@@ -876,7 +876,7 @@ def _add_option(  # pylint: disable=too-many-arguments,too-many-branches,too-man
     metavar: str | None,
     path_checks: _PathChecks,
     envvar_active: bool,
-    converter: Callable[..., object] | None,
+    custom_parser: Callable[..., object] | None,
 ) -> None:
     if effective is bool:
         if not has_default and not envvar_active:
@@ -973,7 +973,7 @@ def _add_option(  # pylint: disable=too-many-arguments,too-many-branches,too-man
     parser.add_argument(
         *flags,
         dest=param_name,
-        type=_type_caster(effective, param_name, path_checks, converter),
+        type=_type_caster(effective, param_name, path_checks, custom_parser),
         default=argparse_default,
         required=argparse_required,
         help=rendered_help,
@@ -995,7 +995,7 @@ def _add_positional(  # pylint: disable=too-many-arguments
     help_text: str | None,
     metavar: str | None,
     path_checks: _PathChecks,
-    converter: Callable[..., object] | None,
+    custom_parser: Callable[..., object] | None,
 ) -> None:
     dest = param_name
     display_metavar = metavar or _snake_to_kebab(param_name).upper()
@@ -1064,7 +1064,7 @@ def _add_positional(  # pylint: disable=too-many-arguments
         return
 
     kwargs = {
-        "type": _type_caster(effective, param_name, path_checks, converter),
+        "type": _type_caster(effective, param_name, path_checks, custom_parser),
         "help": rendered_help,
         "metavar": display_metavar,
     }
@@ -1134,7 +1134,7 @@ def _build_parser(
             infos.append(_add_var_positional(parser, param))
             continue
         _, metadata = _unwrap_annotated(param.annotation)
-        if metadata is not None and metadata.converter is not None:
+        if metadata is not None and metadata.parser is not None:
             infos.append(_add_parameter(parser, param))
             continue
         dataclass_type = _dataclass_type_from(param.annotation)
@@ -1377,8 +1377,8 @@ def _coerce_envvar_value(raw: str, info: _ParamInfo) -> Any:
     if info.is_literal:
         return _literal_caster(get_args(effective), info.name)(raw)
     value = _coerce_nested_value(raw, effective, info.name)
-    if info.converter is not None:
-        return _apply_converter(value, info.converter, info.name, raw)
+    if info.custom_parser is not None:
+        return _apply_custom_parser(value, info.custom_parser, info.name, raw)
     return value
 
 
@@ -1417,20 +1417,20 @@ def _resolve_envvars(
             )
 
 
-def _apply_converter_defaults(
+def _apply_parser_defaults(
     parser: argparse.ArgumentParser,
     namespace: argparse.Namespace,
     infos: list[_ParamInfo],
 ) -> None:
     for info in infos:
         value = getattr(namespace, info.name, None)
-        if not isinstance(value, _ConverterDefault) or info.converter is None:
+        if not isinstance(value, _ParserDefault) or info.custom_parser is None:
             continue
         raw = value.raw
         try:
             if isinstance(raw, Path) and info.path_checks.is_active():
                 raw = _apply_path_checks(raw, info.path_checks)
-            converted = _apply_converter(raw, info.converter, info.name, str(value.raw))
+            converted = _apply_custom_parser(raw, info.custom_parser, info.name, str(value.raw))
         except argparse.ArgumentTypeError as exc:
             parser.error(str(exc))
         setattr(namespace, info.name, converted)
@@ -1482,7 +1482,7 @@ def run[T](
     namespace = parser.parse_args(raw_argv)
     _normalize_parsed_values(parser, namespace, infos)
     _resolve_envvars(parser, namespace, infos)
-    _apply_converter_defaults(parser, namespace, infos)
+    _apply_parser_defaults(parser, namespace, infos)
     if should_setup_logging:
         _setup_logging(namespace)
     call_args, call_kwargs = _build_call_args(sig, namespace, infos)

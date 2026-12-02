@@ -1452,10 +1452,10 @@ def _format_value(format: _Format) -> str:
     return format.value
 
 
-def test_converter_opt_coerces_input_then_calls_converter(tmp_path: Path) -> None:
+def test_parser_opt_coerces_input_then_calls_parser(tmp_path: Path) -> None:
     captured: dict[str, object] = {}
 
-    def main(*, data: Annotated[bytes, Opt(converter=_read_bytes)]) -> None:
+    def main(*, data: Annotated[bytes, Opt(parser=_read_bytes)]) -> None:
         captured["data"] = data
 
     file = tmp_path / "file"
@@ -1464,18 +1464,18 @@ def test_converter_opt_coerces_input_then_calls_converter(tmp_path: Path) -> Non
     assert captured == {"data": b"content"}
 
 
-def test_converter_arg_coerces_input_then_calls_converter() -> None:
+def test_parser_arg_coerces_input_then_calls_parser() -> None:
     captured: dict[str, object] = {}
 
-    def main(value: Annotated[int, Arg(converter=_double)]) -> None:
+    def main(value: Annotated[int, Arg(parser=_double)]) -> None:
         captured["value"] = value
 
     yeetr.run(main, argv=["5"])
     assert captured == {"value": 10}
 
 
-def test_converter_with_exists_rejects_missing_before_converter(tmp_path: Path) -> None:
-    def main(*, data: Annotated[bytes, Opt(converter=_read_bytes, exists=True)]) -> None:
+def test_parser_with_exists_rejects_missing_before_parser(tmp_path: Path) -> None:
+    def main(*, data: Annotated[bytes, Opt(parser=_read_bytes, exists=True)]) -> None:
         del data
 
     missing = tmp_path / "missing"
@@ -1483,10 +1483,10 @@ def test_converter_with_exists_rejects_missing_before_converter(tmp_path: Path) 
         yeetr.run(main, argv=["--data", str(missing)])
 
 
-def test_converter_with_exists_accepts_existing(tmp_path: Path) -> None:
+def test_parser_with_exists_accepts_existing(tmp_path: Path) -> None:
     captured: dict[str, object] = {}
 
-    def main(*, data: Annotated[bytes, Opt(converter=_read_bytes, exists=True)]) -> None:
+    def main(*, data: Annotated[bytes, Opt(parser=_read_bytes, exists=True)]) -> None:
         captured["data"] = data
 
     file = tmp_path / "file"
@@ -1495,16 +1495,16 @@ def test_converter_with_exists_accepts_existing(tmp_path: Path) -> None:
     assert captured == {"data": b"content"}
 
 
-def test_converter_with_path_checks_on_non_path_input_raises() -> None:
-    def main(*, value: Annotated[int, Opt(converter=_double, exists=True)]) -> None:
+def test_parser_with_path_checks_on_non_path_input_raises() -> None:
+    def main(*, value: Annotated[int, Opt(parser=_double, exists=True)]) -> None:
         del value
 
     with pytest.raises(YeetrError, match="Path"):
         yeetr.run(main, argv=["--value", "5"])
 
 
-def test_converter_error_is_wrapped(capsys: pytest.CaptureFixture[str]) -> None:
-    def main(*, value: Annotated[str, Opt(converter=_reject)]) -> None:
+def test_parser_error_is_wrapped(capsys: pytest.CaptureFixture[str]) -> None:
+    def main(*, value: Annotated[str, Opt(parser=_reject)]) -> None:
         del value
 
     with pytest.raises(SystemExit):
@@ -1513,32 +1513,32 @@ def test_converter_error_is_wrapped(capsys: pytest.CaptureFixture[str]) -> None:
     assert "invalid value" in err
 
 
-def test_converter_arg_error_is_wrapped() -> None:
-    def main(value: Annotated[str, Arg(converter=_reject)]) -> None:
+def test_parser_arg_error_is_wrapped() -> None:
+    def main(value: Annotated[str, Arg(parser=_reject)]) -> None:
         del value
 
     with pytest.raises(SystemExit):
         yeetr.run(main, argv=["x"])
 
 
-def test_converter_zero_params_rejected() -> None:
-    def main(*, value: Annotated[str, Opt(converter=_no_params)]) -> None:
+def test_parser_zero_params_rejected() -> None:
+    def main(*, value: Annotated[str, Opt(parser=_no_params)]) -> None:
         del value
 
     with pytest.raises(YeetrError, match="must take exactly one argument"):
         yeetr.run(main, argv=["--value", "x"])
 
 
-def test_converter_two_params_rejected() -> None:
-    def main(value: Annotated[str, Arg(converter=_two_params)]) -> None:
+def test_parser_two_params_rejected() -> None:
+    def main(value: Annotated[str, Arg(parser=_two_params)]) -> None:
         del value
 
     with pytest.raises(YeetrError, match="must take exactly one argument"):
         yeetr.run(main, argv=["x"])
 
 
-def test_converter_untyped_param_rejected() -> None:
-    opt = Opt(converter=_untyped)  # pyright: ignore[reportUnknownArgumentType]
+def test_parser_untyped_param_rejected() -> None:
+    opt = Opt(parser=_untyped)  # pyright: ignore[reportUnknownArgumentType]
 
     def main(*, value: Annotated[str, opt]) -> None:
         del value
@@ -1547,8 +1547,8 @@ def test_converter_untyped_param_rejected() -> None:
         yeetr.run(main, argv=["--value", "x"])
 
 
-def test_converter_help_shows_input_type(capsys: pytest.CaptureFixture[str]) -> None:
-    def main(*, data: Annotated[bytes, Opt(converter=_read_bytes)]) -> None:
+def test_parser_help_shows_input_type(capsys: pytest.CaptureFixture[str]) -> None:
+    def main(*, data: Annotated[bytes, Opt(parser=_read_bytes)]) -> None:
         del data
 
     with pytest.raises(SystemExit):
@@ -1558,8 +1558,8 @@ def test_converter_help_shows_input_type(capsys: pytest.CaptureFixture[str]) -> 
     assert "bytes" not in output
 
 
-def test_converter_help_shows_enum_input_choices(capsys: pytest.CaptureFixture[str]) -> None:
-    def main(*, value: Annotated[str, Opt(converter=_format_value)]) -> None:
+def test_parser_help_shows_enum_input_choices(capsys: pytest.CaptureFixture[str]) -> None:
+    def main(*, value: Annotated[str, Opt(parser=_format_value)]) -> None:
         del value
 
     with pytest.raises(SystemExit):
@@ -1569,68 +1569,68 @@ def test_converter_help_shows_enum_input_choices(capsys: pytest.CaptureFixture[s
     assert "csv" in output
 
 
-def test_converter_on_list_parameter() -> None:
+def test_parser_on_list_parameter() -> None:
     captured: dict[str, object] = {}
 
-    def main(*, words: Annotated[list[str], Opt(converter=_split_words)]) -> None:
+    def main(*, words: Annotated[list[str], Opt(parser=_split_words)]) -> None:
         captured["words"] = words
 
     yeetr.run(main, argv=["--words", "words-1 words-2"])
     assert captured == {"words": ["words-1", "words-2"]}
 
 
-def test_converter_on_tuple_parameter() -> None:
+def test_parser_on_tuple_parameter() -> None:
     captured: dict[str, object] = {}
 
-    def main(pair: Annotated[tuple[str, str], Arg(converter=_split_pair)]) -> None:
+    def main(pair: Annotated[tuple[str, str], Arg(parser=_split_pair)]) -> None:
         captured["pair"] = pair
 
     yeetr.run(main, argv=["pair-1,pair-2"])
     assert captured == {"pair": ("pair-1", "pair-2")}
 
 
-def test_converter_on_keyword_only_dataclass_parameter() -> None:
+def test_parser_on_keyword_only_dataclass_parameter() -> None:
     captured: dict[str, object] = {}
 
-    def main(*, box: Annotated[_Box, Opt(converter=_to_box)]) -> None:
+    def main(*, box: Annotated[_Box, Opt(parser=_to_box)]) -> None:
         captured["box"] = box
 
     yeetr.run(main, argv=["--box", "name"])
     assert captured == {"box": _Box("name")}
 
 
-def test_converter_on_positional_dataclass_parameter() -> None:
+def test_parser_on_positional_dataclass_parameter() -> None:
     captured: dict[str, object] = {}
 
-    def main(box: Annotated[_Box, Arg(converter=_to_box)]) -> None:
+    def main(box: Annotated[_Box, Arg(parser=_to_box)]) -> None:
         captured["box"] = box
 
     yeetr.run(main, argv=["name"])
     assert captured == {"box": _Box("name")}
 
 
-def test_converter_on_keyword_only_named_tuple_parameter() -> None:
+def test_parser_on_keyword_only_named_tuple_parameter() -> None:
     captured: dict[str, object] = {}
 
-    def main(*, tag: Annotated[_Tag, Opt(converter=_to_tag)]) -> None:
+    def main(*, tag: Annotated[_Tag, Opt(parser=_to_tag)]) -> None:
         captured["tag"] = tag
 
     yeetr.run(main, argv=["--tag", "name"])
     assert captured == {"tag": _Tag("name")}
 
 
-def test_converter_on_var_positional_rejected() -> None:
-    def main(*values: Annotated[int, Arg(converter=_double)]) -> None:
+def test_parser_on_var_positional_rejected() -> None:
+    def main(*values: Annotated[int, Arg(parser=_double)]) -> None:
         del values
 
     with pytest.raises(YeetrError, match="variadic"):
         yeetr.run(main, argv=["5"])
 
 
-def test_converter_optional_annotation(tmp_path: Path) -> None:
+def test_parser_optional_annotation(tmp_path: Path) -> None:
     captured: dict[str, object] = {}
 
-    def main(*, data: Annotated[bytes | None, Opt(converter=_read_bytes)] = None) -> None:
+    def main(*, data: Annotated[bytes | None, Opt(parser=_read_bytes)] = None) -> None:
         captured["data"] = data
 
     yeetr.run(main, argv=[])
@@ -1642,10 +1642,10 @@ def test_converter_optional_annotation(tmp_path: Path) -> None:
     assert captured == {"data": b"content"}
 
 
-def test_converter_envvar(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_parser_envvar(monkeypatch: pytest.MonkeyPatch) -> None:
     captured: dict[str, object] = {}
 
-    def main(*, value: Annotated[int, Opt(converter=_double, envvar="VALUE")]) -> None:
+    def main(*, value: Annotated[int, Opt(parser=_double, envvar="VALUE")]) -> None:
         captured["value"] = value
 
     monkeypatch.setenv("VALUE", "3")
@@ -1654,7 +1654,7 @@ def test_converter_envvar(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @dataclass(slots=True)
-class _RecordingConverter:
+class _RecordingParser:
     calls: list[int] = field(default_factory=list[int])
 
     def __call__(self, value: int = 2) -> int:
@@ -1666,42 +1666,42 @@ def _path_name(path: Path = Path("default-path")) -> str:
     return path.name
 
 
-def test_converter_default_used_when_option_omitted() -> None:
+def test_parser_default_used_when_option_omitted() -> None:
     captured: dict[str, object] = {}
-    converter = _RecordingConverter()
+    recording_parser = _RecordingParser()
 
-    def main(*, value: Annotated[int, Opt(converter=converter)]) -> None:
+    def main(*, value: Annotated[int, Opt(parser=recording_parser)]) -> None:
         captured["value"] = value
 
     yeetr.run(main, argv=[])
     assert captured == {"value": 20}
-    assert converter.calls == [2]
+    assert recording_parser.calls == [2]
 
 
-def test_converter_default_not_converted_when_option_given() -> None:
+def test_parser_default_not_converted_when_option_given() -> None:
     captured: dict[str, object] = {}
-    converter = _RecordingConverter()
+    recording_parser = _RecordingParser()
 
-    def main(*, value: Annotated[int, Opt(converter=converter)]) -> None:
+    def main(*, value: Annotated[int, Opt(parser=recording_parser)]) -> None:
         captured["value"] = value
 
     yeetr.run(main, argv=["--value", "3"])
     assert captured == {"value": 30}
-    assert converter.calls == [3]
+    assert recording_parser.calls == [3]
 
 
-def test_converter_default_on_positional_parameter() -> None:
+def test_parser_default_on_positional_parameter() -> None:
     captured: dict[str, object] = {}
 
-    def main(name: Annotated[str, Arg(converter=_path_name)]) -> None:
+    def main(name: Annotated[str, Arg(parser=_path_name)]) -> None:
         captured["name"] = name
 
     yeetr.run(main, argv=[])
     assert captured == {"name": "default-path"}
 
 
-def test_converter_default_shown_raw_in_help(capsys: pytest.CaptureFixture[str]) -> None:
-    def main(*, name: Annotated[str, Opt(converter=_path_name)]) -> None:
+def test_parser_default_shown_raw_in_help(capsys: pytest.CaptureFixture[str]) -> None:
+    def main(*, name: Annotated[str, Opt(parser=_path_name)]) -> None:
         del name
 
     with pytest.raises(SystemExit):
@@ -1709,104 +1709,104 @@ def test_converter_default_shown_raw_in_help(capsys: pytest.CaptureFixture[str])
     assert "default-path" in capsys.readouterr().out
 
 
-def test_converter_parameter_default_rejected() -> None:
-    def main(*, name: Annotated[str, Opt(converter=_path_name)] = "name") -> None:
+def test_parser_parameter_default_rejected() -> None:
+    def main(*, name: Annotated[str, Opt(parser=_path_name)] = "name") -> None:
         del name
 
     with pytest.raises(YeetrError, match="only `= None` is allowed"):
         yeetr.run(main, argv=[])
 
 
-def test_converter_none_default_with_converter_default_rejected() -> None:
-    def main(*, name: Annotated[str | None, Opt(converter=_path_name)] = None) -> None:
+def test_parser_none_default_with_parser_default_rejected() -> None:
+    def main(*, name: Annotated[str | None, Opt(parser=_path_name)] = None) -> None:
         del name
 
     with pytest.raises(YeetrError, match="keep only one"):
         yeetr.run(main, argv=[])
 
 
-def _keyword_only_converter(*, value: int) -> int:
+def _keyword_only_parser(*, value: int) -> int:
     return value
 
 
-def _bool_input_converter(value: bool) -> str:  # noqa: FBT001
+def _bool_input_parser(value: bool) -> str:  # noqa: FBT001
     return str(value)
 
 
-def _list_input_converter(value: list[str]) -> str:
+def _list_input_parser(value: list[str]) -> str:
     return ",".join(value)
 
 
-def _bytes_input_converter(value: bytes) -> str:
+def _bytes_input_parser(value: bytes) -> str:
     return value.decode()
 
 
-def _quoted_annotation_converter(value: "int") -> int:
+def _quoted_annotation_parser(value: "int") -> int:
     return value * 2
 
 
 @dataclass(slots=True)
-class _MultiplierConverter:
+class _MultiplierParser:
     factor: int
 
     def __call__(self, value: "int") -> int:
         return value * self.factor
 
 
-def test_converter_without_introspectable_signature_rejected() -> None:
-    def main(*, value: Annotated[str, Opt(converter=min)]) -> None:
+def test_parser_without_introspectable_signature_rejected() -> None:
+    def main(*, value: Annotated[str, Opt(parser=min)]) -> None:
         del value
 
     with pytest.raises(YeetrError, match="must take exactly one argument"):
         yeetr.run(main, argv=["--value", "x"])
 
 
-def test_converter_keyword_only_param_rejected() -> None:
-    def main(*, value: Annotated[int, Opt(converter=_keyword_only_converter)]) -> None:
+def test_parser_keyword_only_param_rejected() -> None:
+    def main(*, value: Annotated[int, Opt(parser=_keyword_only_parser)]) -> None:
         del value
 
     with pytest.raises(YeetrError, match="must take exactly one argument"):
         yeetr.run(main, argv=["--value", "1"])
 
 
-def test_converter_bool_input_type_rejected() -> None:
-    def main(*, value: Annotated[str, Opt(converter=_bool_input_converter)]) -> None:
+def test_parser_bool_input_type_rejected() -> None:
+    def main(*, value: Annotated[str, Opt(parser=_bool_input_parser)]) -> None:
         del value
 
     with pytest.raises(YeetrError, match="not supported"):
         yeetr.run(main, argv=["--value", "true"])
 
 
-def test_converter_list_input_type_rejected() -> None:
-    def main(*, value: Annotated[str, Opt(converter=_list_input_converter)]) -> None:
+def test_parser_list_input_type_rejected() -> None:
+    def main(*, value: Annotated[str, Opt(parser=_list_input_parser)]) -> None:
         del value
 
     with pytest.raises(YeetrError, match="not supported"):
         yeetr.run(main, argv=["--value", "x"])
 
 
-def test_converter_unsupported_input_type_rejected_when_building_parser() -> None:
-    def main(*, value: Annotated[str, Opt(converter=_bytes_input_converter)]) -> None:
+def test_parser_unsupported_input_type_rejected_when_building_parser() -> None:
+    def main(*, value: Annotated[str, Opt(parser=_bytes_input_parser)]) -> None:
         del value
 
     with pytest.raises(YeetrError, match="unsupported type 'bytes'"):
         yeetr.run(main, argv=["--help"])
 
 
-def test_converter_string_annotation_resolved() -> None:
+def test_parser_string_annotation_resolved() -> None:
     captured: dict[str, object] = {}
 
-    def main(*, value: Annotated[int, Opt(converter=_quoted_annotation_converter)]) -> None:
+    def main(*, value: Annotated[int, Opt(parser=_quoted_annotation_parser)]) -> None:
         captured["value"] = value
 
     yeetr.run(main, argv=["--value", "3"])
     assert captured == {"value": 6}
 
 
-def test_converter_callable_object() -> None:
+def test_parser_callable_object() -> None:
     captured: dict[str, object] = {}
 
-    def main(*, value: Annotated[int, Opt(converter=_MultiplierConverter(3))]) -> None:
+    def main(*, value: Annotated[int, Opt(parser=_MultiplierParser(3))]) -> None:
         captured["value"] = value
 
     yeetr.run(main, argv=["--value", "2"])
@@ -2147,7 +2147,7 @@ def test_yeet_cli_optional_str_main_is_ambiguous(
     assert "ambiguous" in capsys.readouterr().err
 
 
-def test_yeet_cli_converter_taking_str_main_is_ambiguous(
+def test_yeet_cli_parser_taking_str_main_is_ambiguous(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
@@ -2162,7 +2162,7 @@ def test_yeet_cli_converter_taking_str_main_is_ambiguous(
         "def thing() -> None:\n"
         "    print('ran thing')\n"
         "\n"
-        "def main(arg: Annotated[list[str], Arg(converter=_to_list)]) -> None:\n"
+        "def main(arg: Annotated[list[str], Arg(parser=_to_list)]) -> None:\n"
         "    print(f'main got {arg!r}')\n",
     )
     with pytest.raises(SystemExit) as exc:
@@ -2171,7 +2171,7 @@ def test_yeet_cli_converter_taking_str_main_is_ambiguous(
     assert "ambiguous" in capsys.readouterr().err
 
 
-def test_yeet_cli_converter_taking_int_main_not_ambiguous(
+def test_yeet_cli_parser_taking_int_main_not_ambiguous(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
@@ -2186,7 +2186,7 @@ def test_yeet_cli_converter_taking_int_main_not_ambiguous(
         "def thing() -> None:\n"
         "    print('ran thing')\n"
         "\n"
-        "def main(arg: Annotated[str, Arg(converter=_to_str)]) -> None:\n"
+        "def main(arg: Annotated[str, Arg(parser=_to_str)]) -> None:\n"
         "    print(f'main got {arg!r}')\n",
     )
     yeet_main([str(file), "thing"])
