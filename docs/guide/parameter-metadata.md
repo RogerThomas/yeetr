@@ -114,10 +114,28 @@ input type, and the [path validators](path-validators.md) compose —
 before the parser runs. If the parser raises `ValueError` or `TypeError`,
 the failure is reported as a normal argument error.
 
+A parser always receives the single CLI value once and returns the whole
+value, never one item at a time. This holds when the function-facing type
+is a `list` or `tuple`. A parser that needs several items splits the value
+itself:
+
+```python
+def to_ids(text: str) -> list[int]:
+    return [int(part) for part in text.split(",")]
+
+
+def main(*, ids: Annotated[list[int], Opt(parser=to_ids)]) -> None:
+    ...
+```
+
+```bash
+yeet app.py --ids=1,2,3
+```
+
 The parser must be a callable taking exactly one type-annotated parameter;
 anything else raises `YeetrError` at parser-build time. `parser=` is not
-supported on `list`/`tuple` parameters or variadic `*args`, and `bool`,
-`list`, and `tuple` parser input types are rejected.
+supported on variadic `*args`, and `bool`, `list`, and `tuple` parser input
+types are rejected.
 
 ## Hidden options (`Opt(hidden=True)`)
 

@@ -694,11 +694,6 @@ def _add_parameter(  # pylint: disable=too-many-locals
 
     custom_parser = metadata.parser if metadata is not None else None
     if custom_parser is not None:
-        if get_origin(effective) in {list, tuple}:
-            raise YeetrError(
-                f"parser= is not supported on list/tuple parameters; "
-                f"parameter {param.name!r} is annotated as {effective}.",
-            )
         effective = _resolve_parser_input_type(custom_parser, param.name)
 
     origin = get_origin(effective)

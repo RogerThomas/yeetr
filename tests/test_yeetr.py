@@ -1426,6 +1426,11 @@ def _split_words(value: str) -> list[str]:
     return value.split()
 
 
+def _split_pair(value: str) -> tuple[str, str]:
+    parts = value.split(",")
+    return parts[0], parts[1]
+
+
 @dataclass(slots=True)
 class _Box:
     name: str
@@ -1541,20 +1546,24 @@ def test_parser_help_shows_input_type(capsys: pytest.CaptureFixture[str]) -> Non
     assert "bytes" not in output
 
 
-def test_parser_on_list_rejected() -> None:
+def test_parser_on_list_parameter() -> None:
+    captured: dict[str, object] = {}
+
     def main(*, words: Annotated[list[str], Opt(parser=_split_words)]) -> None:
-        del words
+        captured["words"] = words
 
-    with pytest.raises(YeetrError, match="list/tuple"):
-        yeetr.run(main, argv=["--words", "a b"])
+    yeetr.run(main, argv=["--words", "a b"])
+    assert captured == {"words": ["a", "b"]}
 
 
-def test_parser_on_tuple_rejected() -> None:
-    def main(pair: Annotated[tuple[int, int], Arg(parser=_double)]) -> None:
-        del pair
+def test_parser_on_tuple_parameter() -> None:
+    captured: dict[str, object] = {}
 
-    with pytest.raises(YeetrError, match="list/tuple"):
-        yeetr.run(main, argv=["1", "2"])
+    def main(pair: Annotated[tuple[str, str], Arg(parser=_split_pair)]) -> None:
+        captured["pair"] = pair
+
+    yeetr.run(main, argv=["a,b"])
+    assert captured == {"pair": ("a", "b")}
 
 
 def test_parser_on_keyword_only_dataclass_parameter() -> None:

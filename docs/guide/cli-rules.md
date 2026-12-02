@@ -27,4 +27,5 @@
   parameters (and `Path`-typed lists, tuples, and `*args`) at parse time.
 - `Arg(parser=...)`/`Opt(parser=...)` run a custom converter: the CLI string
   is coerced to the parser's annotated input type, then the parser produces
-  the final value. Not supported on `list`/`tuple` parameters or `*args`.
+  the final value. The parser runs once on the single CLI value, never per
+  item. Not supported on `*args`.
