@@ -710,8 +710,7 @@ def _add_parameter(  # pylint: disable=too-many-locals
     is_literal = converter is None and origin is Literal
     is_enum = converter is None and _is_enum_type(effective)
 
-    if converter is None:
-        _validate_parameter_types(effective, is_list, is_tuple, param.name)
+    _validate_parameter_types(effective, is_list, is_tuple, param.name)
 
     help_text = metadata.help if metadata is not None else None
     metavar = metadata.metavar if metadata is not None else None
@@ -728,7 +727,7 @@ def _add_parameter(  # pylint: disable=too-many-locals
         type_label=_type_label(effective, is_list, is_tuple, is_literal, is_enum),
         default_label=_default_label(has_default, default, effective),
         required=not has_default,
-        choices=_choices_for(effective, is_literal, is_enum),
+        choices=_choices_for(effective, origin is Literal, _is_enum_type(effective)),
         help_text=help_text or "",
         metavar=metavar,
         envvar=envvar,

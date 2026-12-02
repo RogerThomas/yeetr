@@ -1448,6 +1448,10 @@ def _to_tag(name: str) -> _Tag:
     return _Tag(name)
 
 
+def _format_value(format: _Format) -> str:
+    return format.value
+
+
 def test_converter_opt_coerces_input_then_calls_converter(tmp_path: Path) -> None:
     captured: dict[str, object] = {}
 
@@ -1554,6 +1558,17 @@ def test_converter_help_shows_input_type(capsys: pytest.CaptureFixture[str]) -> 
     assert "bytes" not in output
 
 
+def test_converter_help_shows_enum_input_choices(capsys: pytest.CaptureFixture[str]) -> None:
+    def main(*, value: Annotated[str, Opt(converter=_format_value)]) -> None:
+        del value
+
+    with pytest.raises(SystemExit):
+        yeetr.run(main, argv=["--help"])
+    output = capsys.readouterr().out
+    assert "json" in output
+    assert "csv" in output
+
+
 def test_converter_on_list_parameter() -> None:
     captured: dict[str, object] = {}
 
@@ -1650,6 +1665,10 @@ def _list_input_converter(value: list[str]) -> str:
     return ",".join(value)
 
 
+def _bytes_input_converter(value: bytes) -> str:
+    return value.decode()
+
+
 def _quoted_annotation_converter(value: "int") -> int:
     return value * 2
 
@@ -1692,6 +1711,14 @@ def test_converter_list_input_type_rejected() -> None:
 
     with pytest.raises(YeetrError, match="not supported"):
         yeetr.run(main, argv=["--value", "x"])
+
+
+def test_converter_unsupported_input_type_rejected_when_building_parser() -> None:
+    def main(*, value: Annotated[str, Opt(converter=_bytes_input_converter)]) -> None:
+        del value
+
+    with pytest.raises(YeetrError, match="unsupported type 'bytes'"):
+        yeetr.run(main, argv=["--help"])
 
 
 def test_converter_string_annotation_resolved() -> None:
