@@ -24,8 +24,8 @@ yeet app.py input.pdf -w 8
 ```
 
 `Arg` accepts `help`, `metavar`, `min` (only meaningful on [variadic `*args`](parameter-types.md#variadic-positional-args-args)),
-`parser`, and the [path validators](path-validators.md). `Opt` accepts
-`alias`, `aliases`, `help`, `metavar`, `envvar`, `hidden`, `parser`, and the
+`converter`, and the [path validators](path-validators.md). `Opt` accepts
+`alias`, `aliases`, `help`, `metavar`, `envvar`, `hidden`, `converter`, and the
 [path validators](path-validators.md) too. Mixing them (e.g. `Opt` on a
 positional or `Arg` on a keyword-only parameter) raises a clear `YeetrError`.
 
@@ -77,12 +77,12 @@ Env-var values are type-coerced just like CLI values. `bool` accepts
 (`:` on POSIX, `;` on Windows). `tuple[...]` also splits on `os.pathsep`.
 `Literal` and enum choices are validated.
 
-## Custom parsers (`parser=`)
+## Derived types (`converter=`)
 
-`parser=` supplies your own converter for a parameter, so yeetr can handle
-domain types it doesn't build in. yeetr inspects the parser's single
+`converter=` derives the function-facing value from a CLI value, so yeetr can handle
+domain types it doesn't build in. yeetr inspects the converter's single
 (annotated) parameter, coerces the raw CLI string to *that* type with its
-normal machinery, then calls the parser to produce the value passed to the
+normal machinery, then calls the converter to produce the value passed to the
 function:
 
 ```python
@@ -95,7 +95,7 @@ def read_bytes(path: Path) -> bytes:
     return path.read_bytes()
 
 
-def main(*, pdf_bytes: Annotated[bytes, Opt(parser=read_bytes)]) -> None:
+def main(*, pdf_bytes: Annotated[bytes, Opt(converter=read_bytes)]) -> None:
     ...
 ```
 
@@ -105,18 +105,18 @@ yeet app.py --pdf-bytes input.pdf
 
 Here yeetr sees `read_bytes` takes a `Path`, coerces `"input.pdf"` to a
 `Path`, and calls `read_bytes` with it. The outer annotation (`bytes`) is
-only the function-facing type — yeetr never coerces to it; the parser is
+only the function-facing type — yeetr never coerces to it; the converter is
 trusted for the output.
 
-The parser's input type drives everything user-facing: `--help` shows the
+The converter's input type drives everything user-facing: `--help` shows the
 input type, and the [path validators](path-validators.md) compose —
-`Opt(parser=read_bytes, exists=True)` validates the intermediate `Path`
-before the parser runs. If the parser raises `ValueError` or `TypeError`,
+`Opt(converter=read_bytes, exists=True)` validates the intermediate `Path`
+before the converter runs. If the converter raises `ValueError` or `TypeError`,
 the failure is reported as a normal argument error.
 
-A parser always receives the single CLI value once and returns the whole
+A converter always receives the single CLI value once and returns the whole
 value, never one item at a time. This holds when the function-facing type
-is a `list` or `tuple`. A parser that needs several items splits the value
+is a `list` or `tuple`. A converter that needs several items splits the value
 itself:
 
 ```python
@@ -124,7 +124,7 @@ def to_ids(text: str) -> list[int]:
     return [int(part) for part in text.split(",")]
 
 
-def main(*, ids: Annotated[list[int], Opt(parser=to_ids)]) -> None:
+def main(*, ids: Annotated[list[int], Opt(converter=to_ids)]) -> None:
     ...
 ```
 
@@ -132,9 +132,9 @@ def main(*, ids: Annotated[list[int], Opt(parser=to_ids)]) -> None:
 yeet app.py --ids=1,2,3
 ```
 
-The parser must be a callable taking exactly one type-annotated parameter;
-anything else raises `YeetrError` at parser-build time. `parser=` is not
-supported on variadic `*args`, and `bool`, `list`, and `tuple` parser input
+The converter must be a callable taking exactly one type-annotated parameter;
+anything else raises `YeetrError` at parser-build time. `converter=` is not
+supported on variadic `*args`, and `bool`, `list`, and `tuple` converter input
 types are rejected.
 
 ## Hidden options (`Opt(hidden=True)`)
