@@ -1437,6 +1437,78 @@ def run[T](
     return typing.cast(T, result)
 
 
+def _render_commands_help(
+    prog: str,
+    commands: dict[str, Callable[..., Any]],
+    *,
+    file: Any = None,
+) -> None:
+    console = Console(file=file) if file is not None else Console()
+    console.print(Text("Usage: ", style="bold yellow"), end="")
+    console.print(Text(f"{prog} COMMAND [args...]"))
+    console.print()
+    console.print(f"Run `{prog} COMMAND --help` for a command's own help.")
+    table = Table(
+        title="▸ Commands", title_style="bold cyan", title_justify="left", show_lines=False
+    )
+    table.add_column("Name", style="bold green", no_wrap=True)
+    table.add_column("Description", style="white")
+    for name, func in commands.items():
+        doc = inspect.getdoc(func)
+        table.add_row(name, doc.splitlines()[0] if doc else "-")
+    console.print()
+    console.print(table)
+
+
+def run_one_of[T](
+    *funcs: Callable[..., T] | Callable[..., Awaitable[T]],
+    argv: Sequence[str] | None = None,
+    prog: str | None = None,
+    should_setup_logging: bool = True,
+) -> T:
+    """Run one of ``funcs`` as a CLI, picked by the first CLI word.
+
+    Each function's command name is its ``__name__`` with underscores shown
+    as hyphens (``run_pass`` is ``run-pass``); either spelling is accepted.
+    The remaining words are parsed against the chosen function exactly as
+    ``run`` would. With no word, or with ``-h``/``--help``, the commands are
+    listed with the first line of each docstring. An unknown name is an
+    argument error, and two functions with the same command name raise
+    ``YeetrError``.
+    """
+    commands: dict[str, Callable[..., T] | Callable[..., Awaitable[T]]] = {}
+    for func in funcs:
+        name = _snake_to_kebab(func.__name__)
+        if name in commands:
+            raise YeetrError(f"Two functions share the command name {name!r}.")
+        commands[name] = func
+    resolved_prog = prog or _default_prog()
+    raw_argv = list(sys.argv[1:]) if argv is None else list(argv)
+    if not raw_argv or raw_argv[0] in {"-h", "--help"}:
+        _render_commands_help(resolved_prog, commands)
+        sys.exit(0 if raw_argv else 2)
+    name = _snake_to_kebab(raw_argv[0])
+    if name not in commands:
+        _render_commands_help(resolved_prog, commands, file=sys.stderr)
+        console = Console(file=sys.stderr)
+        console.print()
+        console.print(Text("Errors:", style="bold red"))
+        console.print(
+            Text(
+                f"{resolved_prog}: error: unknown command {raw_argv[0]!r} "
+                f"(choose from {', '.join(commands)})",
+                style="red",
+            ),
+        )
+        sys.exit(2)
+    return run(
+        commands[name],
+        raw_argv[1:],
+        prog=f"{resolved_prog} {name}",
+        should_setup_logging=should_setup_logging,
+    )
+
+
 def _run_coroutine(coro: Any) -> Any:
     try:
         import uvloop  # pyright: ignore[reportMissingImports]  # pylint: disable=import-outside-toplevel

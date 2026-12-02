@@ -82,6 +82,50 @@ Note the bare `*` in the signature: parameters **before** it become
 positional CLI args, parameters **after** it become `--options`. That's
 the whole mapping — no decorators, no per-parameter annotations needed.
 
+## Several commands: `yeetr.run_one_of`
+
+`yeetr.run_one_of(*funcs)` gives one command several subcommands. The
+first CLI word picks the function, and the rest is parsed against it
+exactly as `yeetr.run` would. This suits a `[project.scripts]` entry:
+
+```toml
+[project.scripts]
+lab = "lab.cli:cli"
+```
+
+```python
+import yeetr
+
+
+def main(*, interval_s: int = 60) -> None:
+    """Watch the lab."""
+
+
+def run_pass(name: str) -> None:
+    """Run one pass."""
+
+
+def cli() -> None:
+    yeetr.run_one_of(main, run_pass)
+```
+
+```bash
+uv run lab run-pass demo
+uv run lab main --interval-s=30
+uv run lab --help            # lists main and run-pass with their summaries
+uv run lab run-pass --help   # run_pass's own help
+```
+
+| Input | Result |
+| --- | --- |
+| Command name | The function's name with `_` shown as `-`; `run_pass` is also accepted |
+| No command, or `-h`/`--help` | Lists the commands with each docstring's first line |
+| Unknown command | Argument error listing the valid names |
+| Two functions with the same name | `YeetrError` |
+
+It takes the same `argv`, `prog`, and `should_setup_logging` keywords as
+`yeetr.run`, and runs async functions the same way.
+
 ## Script Execution
 
 ### Hashbang
