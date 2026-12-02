@@ -556,6 +556,14 @@ def _resolve_converter_input_type(converter: Callable[..., object], param_name: 
     return input_type
 
 
+def converter_input_type(annotation: Any, param_name: str) -> Any | None:
+    """Return the input type of the parameter's ``converter``, or ``None`` if it has none."""
+    _, metadata = _unwrap_annotated(annotation)
+    if metadata is None or metadata.converter is None:
+        return None
+    return _resolve_converter_input_type(metadata.converter, param_name)
+
+
 def _type_caster(
     target: Any,
     param_name: str,

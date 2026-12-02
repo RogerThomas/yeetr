@@ -1560,8 +1560,8 @@ def test_converter_on_list_parameter() -> None:
     def main(*, words: Annotated[list[str], Opt(converter=_split_words)]) -> None:
         captured["words"] = words
 
-    yeetr.run(main, argv=["--words", "a b"])
-    assert captured == {"words": ["a", "b"]}
+    yeetr.run(main, argv=["--words", "words-1 words-2"])
+    assert captured == {"words": ["words-1", "words-2"]}
 
 
 def test_converter_on_tuple_parameter() -> None:
@@ -1570,8 +1570,8 @@ def test_converter_on_tuple_parameter() -> None:
     def main(pair: Annotated[tuple[str, str], Arg(converter=_split_pair)]) -> None:
         captured["pair"] = pair
 
-    yeetr.run(main, argv=["a,b"])
-    assert captured == {"pair": ("a", "b")}
+    yeetr.run(main, argv=["pair-1,pair-2"])
+    assert captured == {"pair": ("pair-1", "pair-2")}
 
 
 def test_converter_on_keyword_only_dataclass_parameter() -> None:
@@ -2046,6 +2046,52 @@ def test_yeet_cli_optional_str_main_is_ambiguous(
         yeet_main([str(file), "thing"])
     assert exc.value.code == 2
     assert "ambiguous" in capsys.readouterr().err
+
+
+def test_yeet_cli_converter_taking_str_main_is_ambiguous(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    file = tmp_path / "demo.py"
+    file.write_text(
+        "from typing import Annotated\n"
+        "from yeetr import Arg\n"
+        "\n"
+        "def _to_list(value: str) -> list[str]:\n"
+        "    return [value]\n"
+        "\n"
+        "def thing() -> None:\n"
+        "    print('ran thing')\n"
+        "\n"
+        "def main(arg: Annotated[list[str], Arg(converter=_to_list)]) -> None:\n"
+        "    print(f'main got {arg!r}')\n",
+    )
+    with pytest.raises(SystemExit) as exc:
+        yeet_main([str(file), "thing"])
+    assert exc.value.code == 2
+    assert "ambiguous" in capsys.readouterr().err
+
+
+def test_yeet_cli_converter_taking_int_main_not_ambiguous(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    file = tmp_path / "demo.py"
+    file.write_text(
+        "from typing import Annotated\n"
+        "from yeetr import Arg\n"
+        "\n"
+        "def _to_str(value: int) -> str:\n"
+        "    return str(value)\n"
+        "\n"
+        "def thing() -> None:\n"
+        "    print('ran thing')\n"
+        "\n"
+        "def main(arg: Annotated[str, Arg(converter=_to_str)]) -> None:\n"
+        "    print(f'main got {arg!r}')\n",
+    )
+    yeet_main([str(file), "thing"])
+    assert "ran thing" in capsys.readouterr().out
 
 
 def test_yeet_cli_dispatches_function_when_main_missing(
