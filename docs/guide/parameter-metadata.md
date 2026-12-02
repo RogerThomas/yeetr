@@ -24,8 +24,8 @@ yeet app.py input.pdf -w 8
 ```
 
 `Arg` accepts `help`, `metavar`, `min` (only meaningful on [variadic `*args`](parameter-types.md#variadic-positional-args-args)),
-`converter`, and the [path validators](path-validators.md). `Opt` accepts
-`alias`, `aliases`, `help`, `metavar`, `envvar`, `hidden`, `converter`, and the
+[`converter`](parameter-types.md#derived-types-converter), and the [path validators](path-validators.md). `Opt` accepts
+`alias`, `aliases`, `help`, `metavar`, `envvar`, `hidden`, [`converter`](parameter-types.md#derived-types-converter), and the
 [path validators](path-validators.md) too. Mixing them (e.g. `Opt` on a
 positional or `Arg` on a keyword-only parameter) raises a clear `YeetrError`.
 
@@ -76,66 +76,6 @@ Env-var values are type-coerced just like CLI values. `bool` accepts
 `1/0/true/false/yes/no` (case-insensitive). `list[T]` splits on `os.pathsep`
 (`:` on POSIX, `;` on Windows). `tuple[...]` also splits on `os.pathsep`.
 `Literal` and enum choices are validated.
-
-## Derived types (`converter=`)
-
-`converter=` derives the function-facing value from a CLI value, so yeetr can handle
-domain types it doesn't build in. yeetr inspects the converter's single
-(annotated) parameter, coerces the raw CLI string to *that* type with its
-normal machinery, then calls the converter to produce the value passed to the
-function:
-
-```python
-from pathlib import Path
-from typing import Annotated
-from yeetr import Opt
-
-
-def read_bytes(path: Path) -> bytes:
-    return path.read_bytes()
-
-
-def main(*, pdf_bytes: Annotated[bytes, Opt(converter=read_bytes)]) -> None:
-    ...
-```
-
-```bash
-yeet app.py --pdf-bytes input.pdf
-```
-
-Here yeetr sees `read_bytes` takes a `Path`, coerces `"input.pdf"` to a
-`Path`, and calls `read_bytes` with it. The outer annotation (`bytes`) is
-only the function-facing type — yeetr never coerces to it; the converter is
-trusted for the output.
-
-The converter's input type drives everything user-facing: `--help` shows the
-input type, and the [path validators](path-validators.md) compose —
-`Opt(converter=read_bytes, exists=True)` validates the intermediate `Path`
-before the converter runs. If the converter raises `ValueError` or `TypeError`,
-the failure is reported as a normal argument error.
-
-A converter always receives the single CLI value once and returns the whole
-value, never one item at a time. This holds when the function-facing type
-is a `list` or `tuple`. A converter that needs several items splits the value
-itself:
-
-```python
-def to_ids(text: str) -> list[int]:
-    return [int(part) for part in text.split(",")]
-
-
-def main(*, ids: Annotated[list[int], Opt(converter=to_ids)]) -> None:
-    ...
-```
-
-```bash
-yeet app.py --ids=1,2,3
-```
-
-The converter must be a callable taking exactly one type-annotated parameter;
-anything else raises `YeetrError` at parser-build time. `converter=` is not
-supported on variadic `*args`, and `bool`, `list`, and `tuple` converter input
-types are rejected.
 
 ## Hidden options (`Opt(hidden=True)`)
 
