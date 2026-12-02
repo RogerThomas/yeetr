@@ -1440,6 +1440,14 @@ def _to_box(name: str) -> _Box:
     return _Box(name)
 
 
+class _Tag(NamedTuple):
+    name: str
+
+
+def _to_tag(name: str) -> _Tag:
+    return _Tag(name)
+
+
 def test_converter_opt_coerces_input_then_calls_converter(tmp_path: Path) -> None:
     captured: dict[str, object] = {}
 
@@ -1574,6 +1582,26 @@ def test_converter_on_keyword_only_dataclass_parameter() -> None:
 
     yeetr.run(main, argv=["--box", "name"])
     assert captured == {"box": _Box("name")}
+
+
+def test_converter_on_positional_dataclass_parameter() -> None:
+    captured: dict[str, object] = {}
+
+    def main(box: Annotated[_Box, Arg(converter=_to_box)]) -> None:
+        captured["box"] = box
+
+    yeetr.run(main, argv=["name"])
+    assert captured == {"box": _Box("name")}
+
+
+def test_converter_on_keyword_only_named_tuple_parameter() -> None:
+    captured: dict[str, object] = {}
+
+    def main(*, tag: Annotated[_Tag, Opt(converter=_to_tag)]) -> None:
+        captured["tag"] = tag
+
+    yeetr.run(main, argv=["--tag", "name"])
+    assert captured == {"tag": _Tag("name")}
 
 
 def test_converter_on_var_positional_rejected() -> None:
