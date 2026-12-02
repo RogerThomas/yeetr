@@ -13,16 +13,17 @@ the published PyPI distribution is `yeetr`, and the import package remains
    `release/next`, maintained by `release-pr.yml`) with the regenerated
    `CHANGELOG.md`. Merge that PR to release. It is pushed with `GITHUB_TOKEN`,
    so the required checks don't run on it — merge it with the admin bypass;
-   step 2 runs the same checks before anything is published. Use a merge
-   commit (not squash), since the release workflow detects the
-   `release/next` merge.
+   step 2 runs the same checks before anything is published. Squash-merge
+   it. The PR description ends with a `Release-Version: <version>` line, and
+   the squash commit carries the description (the repository's squash commit
+   message is set to the PR body), so the release workflow detects it.
 
    Alternatively run `task release` (or dispatch the **release** workflow from
    the Actions tab); it only calls `gh workflow run release.yml`.
 2. The `release` workflow, on a GitHub runner:
    - runs the shared `checks` workflow (quality + tests + docs) as a gate — a
      broken commit cannot be released;
-   - takes the version from the release PR title (or the `version` input, or
+   - takes the version from the `Release-Version:` line (or the `version` input, or
      computes the next CalVer) and creates the matching tag;
    - builds the package (the version is derived from that tag) and publishes to
      PyPI via Trusted Publishing (OIDC);

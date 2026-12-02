@@ -21,7 +21,7 @@ jobs:
   # Gate: identical checks to every PR (shared definition), so a broken commit
   # can never be released.
   checks:
-    if: ${{ github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '/release/next') }}
+    if: ${{ github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, 'Release-Version:') }}
     uses: ./.github/workflows/checks.yml
     permissions:
       contents: read
@@ -62,7 +62,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           version="${{ github.event.inputs.version }}"
           if [ "${{ github.event_name }}" = push ]; then
-            version="$(printf '%s\n' "$HEAD_COMMIT_MESSAGE" | sed -n 's/^Release //p')"
+            version="$(printf '%s\n' "$HEAD_COMMIT_MESSAGE" | sed -n 's/^Release-Version: //p')"
           fi
           version="${version:-$(uv run yeet scripts/next_version.py)}"
           if git rev-parse -q --verify "refs/tags/$version" >/dev/null; then
