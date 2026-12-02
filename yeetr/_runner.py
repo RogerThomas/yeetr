@@ -53,6 +53,11 @@ class _Unset:
 _UNSET = _Unset()
 
 
+@dataclass(frozen=True, slots=True)
+class _ConverterDefault:
+    raw: Any
+
+
 @dataclass(slots=True)
 class _PathChecks:
     exists: bool = False
@@ -556,6 +561,14 @@ def _resolve_converter_input_type(converter: Callable[..., object], param_name: 
     return input_type
 
 
+def _converter_default(converter: Callable[..., object]) -> _ConverterDefault | None:
+    converter_params = list(inspect.signature(converter).parameters.values())
+    only = converter_params[0]
+    if only.default is Parameter.empty:
+        return None
+    return _ConverterDefault(only.default)
+
+
 def converter_input_type(annotation: Any, param_name: str) -> Any | None:
     """Return the input type of the parameter's ``converter``, or ``None`` if it has none."""
     _, metadata = _unwrap_annotated(annotation)
@@ -701,8 +714,24 @@ def _add_parameter(  # pylint: disable=too-many-locals
         )
 
     converter = metadata.converter if metadata is not None else None
+    display_default = default
     if converter is not None:
         effective = _resolve_converter_input_type(converter, param.name)
+        if has_default and default is not None:
+            raise YeetrError(
+                f"Parameter {param.name!r} uses converter=, so only `= None` is allowed "
+                f"here; put any other default on the converter's parameter.",
+            )
+        converter_default = _converter_default(converter)
+        if converter_default is not None:
+            if has_default:
+                raise YeetrError(
+                    f"Parameter {param.name!r} has `= None` and its converter has a "
+                    f"default; keep only one.",
+                )
+            has_default = True
+            default = converter_default
+            display_default = converter_default.raw
 
     origin = get_origin(effective)
     is_list = origin is list
@@ -725,7 +754,7 @@ def _add_parameter(  # pylint: disable=too-many-locals
         name=param.name,
         is_positional=not is_keyword_only,
         type_label=_type_label(effective, is_list, is_tuple, is_literal, is_enum),
-        default_label=_default_label(has_default, default, effective),
+        default_label=_default_label(has_default, display_default, effective),
         required=not has_default,
         choices=_choices_for(effective, origin is Literal, _is_enum_type(effective)),
         help_text=help_text or "",
@@ -1388,6 +1417,25 @@ def _resolve_envvars(
             )
 
 
+def _apply_converter_defaults(
+    parser: argparse.ArgumentParser,
+    namespace: argparse.Namespace,
+    infos: list[_ParamInfo],
+) -> None:
+    for info in infos:
+        value = getattr(namespace, info.name, None)
+        if not isinstance(value, _ConverterDefault) or info.converter is None:
+            continue
+        raw = value.raw
+        try:
+            if isinstance(raw, Path) and info.path_checks.is_active():
+                raw = _apply_path_checks(raw, info.path_checks)
+            converted = _apply_converter(raw, info.converter, info.name, str(value.raw))
+        except argparse.ArgumentTypeError as exc:
+            parser.error(str(exc))
+        setattr(namespace, info.name, converted)
+
+
 def _setup_logging(namespace: argparse.Namespace) -> None:
     if logging.getLogger().handlers:
         return
@@ -1434,6 +1482,7 @@ def run[T](
     namespace = parser.parse_args(raw_argv)
     _normalize_parsed_values(parser, namespace, infos)
     _resolve_envvars(parser, namespace, infos)
+    _apply_converter_defaults(parser, namespace, infos)
     if should_setup_logging:
         _setup_logging(namespace)
     call_args, call_kwargs = _build_call_args(sig, namespace, infos)

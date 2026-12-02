@@ -28,4 +28,5 @@
 - `Arg(converter=...)`/`Opt(converter=...)` run a custom converter: the CLI string
   is coerced to the converter's annotated input type, then the converter produces
   the final value. The converter runs once on the single CLI value, never per
-  item. Not supported on `*args`.
+  item. Its default goes on the converter's parameter (only `= None` is allowed
+  on the function's). Not supported on `*args`.

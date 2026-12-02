@@ -1645,12 +1645,84 @@ def test_converter_optional_annotation(tmp_path: Path) -> None:
 def test_converter_envvar(monkeypatch: pytest.MonkeyPatch) -> None:
     captured: dict[str, object] = {}
 
-    def main(*, value: Annotated[int, Opt(converter=_double, envvar="VALUE")] = 0) -> None:
+    def main(*, value: Annotated[int, Opt(converter=_double, envvar="VALUE")]) -> None:
         captured["value"] = value
 
     monkeypatch.setenv("VALUE", "3")
     yeetr.run(main, argv=[])
     assert captured == {"value": 6}
+
+
+@dataclass(slots=True)
+class _RecordingConverter:
+    calls: list[int] = field(default_factory=list[int])
+
+    def __call__(self, value: int = 2) -> int:
+        self.calls.append(value)
+        return value * 10
+
+
+def _path_name(path: Path = Path("default-path")) -> str:
+    return path.name
+
+
+def test_converter_default_used_when_option_omitted() -> None:
+    captured: dict[str, object] = {}
+    converter = _RecordingConverter()
+
+    def main(*, value: Annotated[int, Opt(converter=converter)]) -> None:
+        captured["value"] = value
+
+    yeetr.run(main, argv=[])
+    assert captured == {"value": 20}
+    assert converter.calls == [2]
+
+
+def test_converter_default_not_converted_when_option_given() -> None:
+    captured: dict[str, object] = {}
+    converter = _RecordingConverter()
+
+    def main(*, value: Annotated[int, Opt(converter=converter)]) -> None:
+        captured["value"] = value
+
+    yeetr.run(main, argv=["--value", "3"])
+    assert captured == {"value": 30}
+    assert converter.calls == [3]
+
+
+def test_converter_default_on_positional_parameter() -> None:
+    captured: dict[str, object] = {}
+
+    def main(name: Annotated[str, Arg(converter=_path_name)]) -> None:
+        captured["name"] = name
+
+    yeetr.run(main, argv=[])
+    assert captured == {"name": "default-path"}
+
+
+def test_converter_default_shown_raw_in_help(capsys: pytest.CaptureFixture[str]) -> None:
+    def main(*, name: Annotated[str, Opt(converter=_path_name)]) -> None:
+        del name
+
+    with pytest.raises(SystemExit):
+        yeetr.run(main, argv=["--help"])
+    assert "default-path" in capsys.readouterr().out
+
+
+def test_converter_parameter_default_rejected() -> None:
+    def main(*, name: Annotated[str, Opt(converter=_path_name)] = "name") -> None:
+        del name
+
+    with pytest.raises(YeetrError, match="only `= None` is allowed"):
+        yeetr.run(main, argv=[])
+
+
+def test_converter_none_default_with_converter_default_rejected() -> None:
+    def main(*, name: Annotated[str | None, Opt(converter=_path_name)] = None) -> None:
+        del name
+
+    with pytest.raises(YeetrError, match="keep only one"):
+        yeetr.run(main, argv=[])
 
 
 def _keyword_only_converter(*, value: int) -> int:

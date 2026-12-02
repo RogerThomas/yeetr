@@ -210,6 +210,26 @@ def main(*, ids: Annotated[list[int], Opt(converter=to_ids)]) -> None:
 yeet app.py --ids=1,2,3
 ```
 
+A default goes on the converter's parameter, as a CLI value. yeetr runs the
+converter on it only when the option is omitted, and `--help` shows it as
+written:
+
+```python
+def load_projects(folder: Path = Path("./projects")) -> list[Project]:
+    ...
+
+
+def main(*, projects: Annotated[list[Project], Opt(converter=load_projects)]) -> None:
+    ...
+```
+
+| Default | Result when the option is omitted |
+| --- | --- |
+| On the converter's parameter | The converter runs on that default |
+| `= None` on the function's parameter | The function gets `None`; the converter does not run |
+| Any other default on the function's parameter | `YeetrError` |
+| Both of the first two | `YeetrError` |
+
 The converter must be a callable taking exactly one type-annotated parameter;
 anything else raises `YeetrError` at parser-build time. `converter=` is not
 supported on variadic `*args`, and `bool`, `list`, and `tuple` converter input
