@@ -11,6 +11,6 @@ Just yeet the function::
 """
 
 from ._metadata import Arg, Opt
-from ._runner import YeetrError, run
+from ._runner import YeetrError, run, run_one_of
 
-__all__ = ["Arg", "Opt", "YeetrError", "run"]
+__all__ = ["Arg", "Opt", "YeetrError", "run", "run_one_of"]

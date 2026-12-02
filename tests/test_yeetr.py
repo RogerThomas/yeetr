@@ -2193,3 +2193,100 @@ def test_yeet_cli_zero_param_main_not_ambiguous(
     )
     yeet_main([str(file), "thing"])
     assert "ran thing" in capsys.readouterr().out
+
+
+def test_run_one_of_dispatches_by_hyphenated_name() -> None:
+    captured: dict[str, object] = {}
+
+    def main(*, interval_s: int) -> None:
+        captured["interval_s"] = interval_s
+
+    def run_pass(name: str) -> None:
+        captured["name"] = name
+
+    yeetr.run_one_of(main, run_pass, argv=["run-pass", "name"])
+    assert captured == {"name": "name"}
+
+
+def test_run_one_of_accepts_underscored_name() -> None:
+    captured: dict[str, object] = {}
+
+    def run_pass(name: str) -> None:
+        captured["name"] = name
+
+    yeetr.run_one_of(run_pass, argv=["run_pass", "name"])
+    assert captured == {"name": "name"}
+
+
+def test_run_one_of_runs_async_function() -> None:
+    captured: dict[str, object] = {}
+
+    async def run_pass(name: str) -> None:
+        captured["name"] = name
+
+    yeetr.run_one_of(run_pass, argv=["run-pass", "name"])
+    assert captured == {"name": "name"}
+
+
+def test_run_one_of_help_lists_commands_with_first_docstring_line(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    def main() -> None:
+        """Main-summary.
+
+        Main-details.
+        """
+
+    def run_pass() -> None:
+        """Run-pass-summary."""
+
+    with pytest.raises(SystemExit) as exc:
+        yeetr.run_one_of(main, run_pass, argv=["--help"], prog="app")
+    assert exc.value.code == 0
+    output = capsys.readouterr().out
+    assert "app COMMAND [args...]" in output
+    assert "run-pass" in output
+    assert "Main-summary." in output
+    assert "Run-pass-summary." in output
+    assert "Main-details." not in output
+
+
+def test_run_one_of_without_command_lists_commands(capsys: pytest.CaptureFixture[str]) -> None:
+    def run_pass() -> None:
+        pass
+
+    with pytest.raises(SystemExit) as exc:
+        yeetr.run_one_of(run_pass, argv=[], prog="app")
+    assert exc.value.code == 2
+    assert "run-pass" in capsys.readouterr().out
+
+
+def test_run_one_of_unknown_command_lists_valid_names(capsys: pytest.CaptureFixture[str]) -> None:
+    def main() -> None:
+        pass
+
+    def run_pass() -> None:
+        pass
+
+    with pytest.raises(SystemExit) as exc:
+        yeetr.run_one_of(main, run_pass, argv=["other"], prog="app")
+    assert exc.value.code == 2
+    assert "unknown command 'other' (choose from main, run-pass)" in capsys.readouterr().err
+
+
+def test_run_one_of_command_help_shows_function_help(capsys: pytest.CaptureFixture[str]) -> None:
+    def run_pass(name: str) -> None:
+        del name
+
+    with pytest.raises(SystemExit) as exc:
+        yeetr.run_one_of(run_pass, argv=["run-pass", "--help"], prog="app")
+    assert exc.value.code == 0
+    assert "app run-pass [-h] NAME" in capsys.readouterr().out
+
+
+def test_run_one_of_duplicate_command_name_rejected() -> None:
+    def run_pass() -> None:
+        pass
+
+    with pytest.raises(YeetrError, match="share the command name 'run-pass'"):
+        yeetr.run_one_of(run_pass, run_pass, argv=["run-pass"])
