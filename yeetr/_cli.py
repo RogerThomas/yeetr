@@ -15,7 +15,7 @@ from typing import get_args, get_origin
 from rich.console import Console
 from rich.text import Text
 
-from ._runner import run
+from ._runner import parser_input_type, run
 
 
 def _logo_text(style: str) -> Text:
@@ -119,6 +119,7 @@ def _main_accepts_string_positional(module: types.ModuleType) -> bool:
         return False
     try:
         hints = typing.get_type_hints(main_func)
+        hints_with_metadata = typing.get_type_hints(main_func, include_extras=True)
     except (NameError, TypeError):
         return False
     for param in inspect.signature(main_func).parameters.values():
@@ -127,6 +128,9 @@ def _main_accepts_string_positional(module: types.ModuleType) -> bool:
             param.POSITIONAL_OR_KEYWORD,
             param.VAR_POSITIONAL,
         ):
+            parser_input = parser_input_type(hints_with_metadata.get(param.name), param.name)
+            if parser_input is not None:
+                return _is_str_type(parser_input)
             return _is_str_type(hints.get(param.name))
         if param.kind is param.KEYWORD_ONLY:
             return False

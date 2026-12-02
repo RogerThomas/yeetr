@@ -1426,6 +1426,32 @@ def _split_words(value: str) -> list[str]:
     return value.split()
 
 
+def _split_pair(value: str) -> tuple[str, str]:
+    parts = value.split(",")
+    return parts[0], parts[1]
+
+
+@dataclass(slots=True)
+class _Box:
+    name: str
+
+
+def _to_box(name: str) -> _Box:
+    return _Box(name)
+
+
+class _Tag(NamedTuple):
+    name: str
+
+
+def _to_tag(name: str) -> _Tag:
+    return _Tag(name)
+
+
+def _format_value(format: _Format) -> str:
+    return format.value
+
+
 def test_parser_opt_coerces_input_then_calls_parser(tmp_path: Path) -> None:
     captured: dict[str, object] = {}
 
@@ -1532,20 +1558,65 @@ def test_parser_help_shows_input_type(capsys: pytest.CaptureFixture[str]) -> Non
     assert "bytes" not in output
 
 
-def test_parser_on_list_rejected() -> None:
+def test_parser_help_shows_enum_input_choices(capsys: pytest.CaptureFixture[str]) -> None:
+    def main(*, value: Annotated[str, Opt(parser=_format_value)]) -> None:
+        del value
+
+    with pytest.raises(SystemExit):
+        yeetr.run(main, argv=["--help"])
+    output = capsys.readouterr().out
+    assert "json" in output
+    assert "csv" in output
+
+
+def test_parser_on_list_parameter() -> None:
+    captured: dict[str, object] = {}
+
     def main(*, words: Annotated[list[str], Opt(parser=_split_words)]) -> None:
-        del words
+        captured["words"] = words
 
-    with pytest.raises(YeetrError, match="list/tuple"):
-        yeetr.run(main, argv=["--words", "a b"])
+    yeetr.run(main, argv=["--words", "words-1 words-2"])
+    assert captured == {"words": ["words-1", "words-2"]}
 
 
-def test_parser_on_tuple_rejected() -> None:
-    def main(pair: Annotated[tuple[int, int], Arg(parser=_double)]) -> None:
-        del pair
+def test_parser_on_tuple_parameter() -> None:
+    captured: dict[str, object] = {}
 
-    with pytest.raises(YeetrError, match="list/tuple"):
-        yeetr.run(main, argv=["1", "2"])
+    def main(pair: Annotated[tuple[str, str], Arg(parser=_split_pair)]) -> None:
+        captured["pair"] = pair
+
+    yeetr.run(main, argv=["pair-1,pair-2"])
+    assert captured == {"pair": ("pair-1", "pair-2")}
+
+
+def test_parser_on_keyword_only_dataclass_parameter() -> None:
+    captured: dict[str, object] = {}
+
+    def main(*, box: Annotated[_Box, Opt(parser=_to_box)]) -> None:
+        captured["box"] = box
+
+    yeetr.run(main, argv=["--box", "name"])
+    assert captured == {"box": _Box("name")}
+
+
+def test_parser_on_positional_dataclass_parameter() -> None:
+    captured: dict[str, object] = {}
+
+    def main(box: Annotated[_Box, Arg(parser=_to_box)]) -> None:
+        captured["box"] = box
+
+    yeetr.run(main, argv=["name"])
+    assert captured == {"box": _Box("name")}
+
+
+def test_parser_on_keyword_only_named_tuple_parameter() -> None:
+    captured: dict[str, object] = {}
+
+    def main(*, tag: Annotated[_Tag, Opt(parser=_to_tag)]) -> None:
+        captured["tag"] = tag
+
+    yeetr.run(main, argv=["--tag", "name"])
+    assert captured == {"tag": _Tag("name")}
 
 
 def test_parser_on_var_positional_rejected() -> None:
@@ -1574,12 +1645,84 @@ def test_parser_optional_annotation(tmp_path: Path) -> None:
 def test_parser_envvar(monkeypatch: pytest.MonkeyPatch) -> None:
     captured: dict[str, object] = {}
 
-    def main(*, value: Annotated[int, Opt(parser=_double, envvar="VALUE")] = 0) -> None:
+    def main(*, value: Annotated[int, Opt(parser=_double, envvar="VALUE")]) -> None:
         captured["value"] = value
 
     monkeypatch.setenv("VALUE", "3")
     yeetr.run(main, argv=[])
     assert captured == {"value": 6}
+
+
+@dataclass(slots=True)
+class _RecordingParser:
+    calls: list[int] = field(default_factory=list[int])
+
+    def __call__(self, value: int = 2) -> int:
+        self.calls.append(value)
+        return value * 10
+
+
+def _path_name(path: Path = Path("default-path")) -> str:
+    return path.name
+
+
+def test_parser_default_used_when_option_omitted() -> None:
+    captured: dict[str, object] = {}
+    recording_parser = _RecordingParser()
+
+    def main(*, value: Annotated[int, Opt(parser=recording_parser)]) -> None:
+        captured["value"] = value
+
+    yeetr.run(main, argv=[])
+    assert captured == {"value": 20}
+    assert recording_parser.calls == [2]
+
+
+def test_parser_default_not_converted_when_option_given() -> None:
+    captured: dict[str, object] = {}
+    recording_parser = _RecordingParser()
+
+    def main(*, value: Annotated[int, Opt(parser=recording_parser)]) -> None:
+        captured["value"] = value
+
+    yeetr.run(main, argv=["--value", "3"])
+    assert captured == {"value": 30}
+    assert recording_parser.calls == [3]
+
+
+def test_parser_default_on_positional_parameter() -> None:
+    captured: dict[str, object] = {}
+
+    def main(name: Annotated[str, Arg(parser=_path_name)]) -> None:
+        captured["name"] = name
+
+    yeetr.run(main, argv=[])
+    assert captured == {"name": "default-path"}
+
+
+def test_parser_default_shown_raw_in_help(capsys: pytest.CaptureFixture[str]) -> None:
+    def main(*, name: Annotated[str, Opt(parser=_path_name)]) -> None:
+        del name
+
+    with pytest.raises(SystemExit):
+        yeetr.run(main, argv=["--help"])
+    assert "default-path" in capsys.readouterr().out
+
+
+def test_parser_parameter_default_rejected() -> None:
+    def main(*, name: Annotated[str, Opt(parser=_path_name)] = "name") -> None:
+        del name
+
+    with pytest.raises(YeetrError, match="only `= None` is allowed"):
+        yeetr.run(main, argv=[])
+
+
+def test_parser_none_default_with_parser_default_rejected() -> None:
+    def main(*, name: Annotated[str | None, Opt(parser=_path_name)] = None) -> None:
+        del name
+
+    with pytest.raises(YeetrError, match="keep only one"):
+        yeetr.run(main, argv=[])
 
 
 def _keyword_only_parser(*, value: int) -> int:
@@ -1592,6 +1735,10 @@ def _bool_input_parser(value: bool) -> str:  # noqa: FBT001
 
 def _list_input_parser(value: list[str]) -> str:
     return ",".join(value)
+
+
+def _bytes_input_parser(value: bytes) -> str:
+    return value.decode()
 
 
 def _quoted_annotation_parser(value: "int") -> int:
@@ -1636,6 +1783,14 @@ def test_parser_list_input_type_rejected() -> None:
 
     with pytest.raises(YeetrError, match="not supported"):
         yeetr.run(main, argv=["--value", "x"])
+
+
+def test_parser_unsupported_input_type_rejected_when_building_parser() -> None:
+    def main(*, value: Annotated[str, Opt(parser=_bytes_input_parser)]) -> None:
+        del value
+
+    with pytest.raises(YeetrError, match="unsupported type 'bytes'"):
+        yeetr.run(main, argv=["--help"])
 
 
 def test_parser_string_annotation_resolved() -> None:
@@ -1992,6 +2147,52 @@ def test_yeet_cli_optional_str_main_is_ambiguous(
     assert "ambiguous" in capsys.readouterr().err
 
 
+def test_yeet_cli_parser_taking_str_main_is_ambiguous(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    file = tmp_path / "demo.py"
+    file.write_text(
+        "from typing import Annotated\n"
+        "from yeetr import Arg\n"
+        "\n"
+        "def _to_list(value: str) -> list[str]:\n"
+        "    return [value]\n"
+        "\n"
+        "def thing() -> None:\n"
+        "    print('ran thing')\n"
+        "\n"
+        "def main(arg: Annotated[list[str], Arg(parser=_to_list)]) -> None:\n"
+        "    print(f'main got {arg!r}')\n",
+    )
+    with pytest.raises(SystemExit) as exc:
+        yeet_main([str(file), "thing"])
+    assert exc.value.code == 2
+    assert "ambiguous" in capsys.readouterr().err
+
+
+def test_yeet_cli_parser_taking_int_main_not_ambiguous(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    file = tmp_path / "demo.py"
+    file.write_text(
+        "from typing import Annotated\n"
+        "from yeetr import Arg\n"
+        "\n"
+        "def _to_str(value: int) -> str:\n"
+        "    return str(value)\n"
+        "\n"
+        "def thing() -> None:\n"
+        "    print('ran thing')\n"
+        "\n"
+        "def main(arg: Annotated[str, Arg(parser=_to_str)]) -> None:\n"
+        "    print(f'main got {arg!r}')\n",
+    )
+    yeet_main([str(file), "thing"])
+    assert "ran thing" in capsys.readouterr().out
+
+
 def test_yeet_cli_dispatches_function_when_main_missing(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
@@ -2064,3 +2265,100 @@ def test_yeet_cli_zero_param_main_not_ambiguous(
     )
     yeet_main([str(file), "thing"])
     assert "ran thing" in capsys.readouterr().out
+
+
+def test_run_one_of_dispatches_by_hyphenated_name() -> None:
+    captured: dict[str, object] = {}
+
+    def main(*, interval_s: int) -> None:
+        captured["interval_s"] = interval_s
+
+    def run_pass(name: str) -> None:
+        captured["name"] = name
+
+    yeetr.run_one_of(main, run_pass, argv=["run-pass", "name"])
+    assert captured == {"name": "name"}
+
+
+def test_run_one_of_accepts_underscored_name() -> None:
+    captured: dict[str, object] = {}
+
+    def run_pass(name: str) -> None:
+        captured["name"] = name
+
+    yeetr.run_one_of(run_pass, argv=["run_pass", "name"])
+    assert captured == {"name": "name"}
+
+
+def test_run_one_of_runs_async_function() -> None:
+    captured: dict[str, object] = {}
+
+    async def run_pass(name: str) -> None:
+        captured["name"] = name
+
+    yeetr.run_one_of(run_pass, argv=["run-pass", "name"])
+    assert captured == {"name": "name"}
+
+
+def test_run_one_of_help_lists_commands_with_first_docstring_line(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    def main() -> None:
+        """Main-summary.
+
+        Main-details.
+        """
+
+    def run_pass() -> None:
+        """Run-pass-summary."""
+
+    with pytest.raises(SystemExit) as exc:
+        yeetr.run_one_of(main, run_pass, argv=["--help"], prog="app")
+    assert exc.value.code == 0
+    output = capsys.readouterr().out
+    assert "app COMMAND [args...]" in output
+    assert "run-pass" in output
+    assert "Main-summary." in output
+    assert "Run-pass-summary." in output
+    assert "Main-details." not in output
+
+
+def test_run_one_of_without_command_lists_commands(capsys: pytest.CaptureFixture[str]) -> None:
+    def run_pass() -> None:
+        pass
+
+    with pytest.raises(SystemExit) as exc:
+        yeetr.run_one_of(run_pass, argv=[], prog="app")
+    assert exc.value.code == 2
+    assert "run-pass" in capsys.readouterr().out
+
+
+def test_run_one_of_unknown_command_lists_valid_names(capsys: pytest.CaptureFixture[str]) -> None:
+    def main() -> None:
+        pass
+
+    def run_pass() -> None:
+        pass
+
+    with pytest.raises(SystemExit) as exc:
+        yeetr.run_one_of(main, run_pass, argv=["other"], prog="app")
+    assert exc.value.code == 2
+    assert "unknown command 'other' (choose from main, run-pass)" in capsys.readouterr().err
+
+
+def test_run_one_of_command_help_shows_function_help(capsys: pytest.CaptureFixture[str]) -> None:
+    def run_pass(name: str) -> None:
+        del name
+
+    with pytest.raises(SystemExit) as exc:
+        yeetr.run_one_of(run_pass, argv=["run-pass", "--help"], prog="app")
+    assert exc.value.code == 0
+    assert "app run-pass [-h] NAME" in capsys.readouterr().out
+
+
+def test_run_one_of_duplicate_command_name_rejected() -> None:
+    def run_pass() -> None:
+        pass
+
+    with pytest.raises(YeetrError, match="share the command name 'run-pass'"):
+        yeetr.run_one_of(run_pass, run_pass, argv=["run-pass"])

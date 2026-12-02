@@ -33,7 +33,7 @@
 - Python 3.13+ (tested on 3.13, 3.14, and 3.15), strict Pyright, ruff line-length 100.
 - Follow `style-guide.md`. Notably: prefer `@dataclass`, place private functions before callers, don't test private functions, avoid module-level globals.
 - No comments unless explicitly requested.
-- Keep the public API surface minimal — only `Arg`, `Opt`, `YeetrError`, and `run` are exported from `yeetr`.
+- Keep the public API surface minimal — only `Arg`, `Opt`, `YeetrError`, `run`, and `run_one_of` are exported from `yeetr`.
 - Versioning is CalVer, derived from the git tag via `hatch-vcs`. There is no version field to bump — a release is just a pushed tag.
 
 ## Before finishing a change

@@ -51,6 +51,8 @@ Fields annotated with `Arg` become positional CLI args. Fields annotated with
 - Every field must be part of `__init__`. A `dataclass` field declared with
   `field(init=False)` is skipped, and a dataclass with no init fields at all
   raises `YeetrError` — there would be nothing left to expose on the CLI.
+- A parameter with `parser=` is never bundled, even when its type is a
+  `dataclass` or `NamedTuple`; the parser builds the whole value.
 
 ## Next steps
 

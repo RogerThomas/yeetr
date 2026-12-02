@@ -153,7 +153,40 @@ supported.
 `datetime.date`, `datetime.time`, `uuid.UUID`, `decimal.Decimal`,
 `typing.Literal[...]`, `enum.Enum` subclasses, `T | None`, `list[T]`,
 `tuple[T, U]`, and `tuple[T, ...]`. Anything else raises a clear
-`YeetrError`.
+`YeetrError`; a [parser](#derived-types-parser) derives any other type.
+
+## Derived types (`parser=`)
+
+`parser=` turns one CLI value into the value your function receives. yeetr
+coerces the CLI string to the parser's parameter type, then calls the parser
+once:
+
+```python
+from pathlib import Path
+from typing import Annotated
+from yeetr import Opt
+
+
+def load_names(folder: Path = Path("projects")) -> list[str]:
+    return [path.name for path in folder.iterdir()]
+
+
+def main(*, names: Annotated[list[str], Opt(parser=load_names)]) -> None:
+    print(names)
+```
+
+```bash
+yeet app.py --names=./other
+```
+
+- `--help` shows the parser's parameter type and default (`Path`, `projects`).
+- The default goes on the parser's parameter and is parsed only when the
+  option is omitted. The function's parameter allows only `= None`.
+- The parser gets the whole value once, never one item at a time.
+- Path validators such as `exists=True` run before the parser. A
+  `ValueError` or `TypeError` from the parser is an argument error.
+- The parser takes one annotated parameter, which can't be `bool`, `list`,
+  or `tuple`. `parser=` is not supported on `*args`.
 
 ## Next steps
 

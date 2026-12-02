@@ -53,6 +53,11 @@ class _Unset:
 _UNSET = _Unset()
 
 
+@dataclass(frozen=True, slots=True)
+class _ParserDefault:
+    raw: Any
+
+
 @dataclass(slots=True)
 class _PathChecks:
     exists: bool = False
@@ -556,6 +561,22 @@ def _resolve_parser_input_type(custom_parser: Callable[..., object], param_name:
     return input_type
 
 
+def _parser_default(custom_parser: Callable[..., object]) -> _ParserDefault | None:
+    parser_params = list(inspect.signature(custom_parser).parameters.values())
+    only = parser_params[0]
+    if only.default is Parameter.empty:
+        return None
+    return _ParserDefault(only.default)
+
+
+def parser_input_type(annotation: Any, param_name: str) -> Any | None:
+    """Return the input type of the parameter's ``parser``, or ``None`` if it has none."""
+    _, metadata = _unwrap_annotated(annotation)
+    if metadata is None or metadata.parser is None:
+        return None
+    return _resolve_parser_input_type(metadata.parser, param_name)
+
+
 def _type_caster(
     target: Any,
     param_name: str,
@@ -693,13 +714,24 @@ def _add_parameter(  # pylint: disable=too-many-locals
         )
 
     custom_parser = metadata.parser if metadata is not None else None
+    display_default = default
     if custom_parser is not None:
-        if get_origin(effective) in {list, tuple}:
-            raise YeetrError(
-                f"parser= is not supported on list/tuple parameters; "
-                f"parameter {param.name!r} is annotated as {effective}.",
-            )
         effective = _resolve_parser_input_type(custom_parser, param.name)
+        if has_default and default is not None:
+            raise YeetrError(
+                f"Parameter {param.name!r} uses parser=, so only `= None` is allowed "
+                f"here; put any other default on the parser's parameter.",
+            )
+        parser_default = _parser_default(custom_parser)
+        if parser_default is not None:
+            if has_default:
+                raise YeetrError(
+                    f"Parameter {param.name!r} has `= None` and its parser has a "
+                    f"default; keep only one.",
+                )
+            has_default = True
+            default = parser_default
+            display_default = parser_default.raw
 
     origin = get_origin(effective)
     is_list = origin is list
@@ -707,8 +739,7 @@ def _add_parameter(  # pylint: disable=too-many-locals
     is_literal = custom_parser is None and origin is Literal
     is_enum = custom_parser is None and _is_enum_type(effective)
 
-    if custom_parser is None:
-        _validate_parameter_types(effective, is_list, is_tuple, param.name)
+    _validate_parameter_types(effective, is_list, is_tuple, param.name)
 
     help_text = metadata.help if metadata is not None else None
     metavar = metadata.metavar if metadata is not None else None
@@ -723,9 +754,9 @@ def _add_parameter(  # pylint: disable=too-many-locals
         name=param.name,
         is_positional=not is_keyword_only,
         type_label=_type_label(effective, is_list, is_tuple, is_literal, is_enum),
-        default_label=_default_label(has_default, default, effective),
+        default_label=_default_label(has_default, display_default, effective),
         required=not has_default,
-        choices=_choices_for(effective, is_literal, is_enum),
+        choices=_choices_for(effective, origin is Literal, _is_enum_type(effective)),
         help_text=help_text or "",
         metavar=metavar,
         envvar=envvar,
@@ -1102,6 +1133,10 @@ def _build_parser(
         if param.kind is Parameter.VAR_POSITIONAL:
             infos.append(_add_var_positional(parser, param))
             continue
+        _, metadata = _unwrap_annotated(param.annotation)
+        if metadata is not None and metadata.parser is not None:
+            infos.append(_add_parameter(parser, param))
+            continue
         dataclass_type = _dataclass_type_from(param.annotation)
         if dataclass_type is not None:
             if param.kind is Parameter.KEYWORD_ONLY:
@@ -1382,6 +1417,25 @@ def _resolve_envvars(
             )
 
 
+def _apply_parser_defaults(
+    parser: argparse.ArgumentParser,
+    namespace: argparse.Namespace,
+    infos: list[_ParamInfo],
+) -> None:
+    for info in infos:
+        value = getattr(namespace, info.name, None)
+        if not isinstance(value, _ParserDefault) or info.custom_parser is None:
+            continue
+        raw = value.raw
+        try:
+            if isinstance(raw, Path) and info.path_checks.is_active():
+                raw = _apply_path_checks(raw, info.path_checks)
+            converted = _apply_custom_parser(raw, info.custom_parser, info.name, str(value.raw))
+        except argparse.ArgumentTypeError as exc:
+            parser.error(str(exc))
+        setattr(namespace, info.name, converted)
+
+
 def _setup_logging(namespace: argparse.Namespace) -> None:
     if logging.getLogger().handlers:
         return
@@ -1428,6 +1482,7 @@ def run[T](
     namespace = parser.parse_args(raw_argv)
     _normalize_parsed_values(parser, namespace, infos)
     _resolve_envvars(parser, namespace, infos)
+    _apply_parser_defaults(parser, namespace, infos)
     if should_setup_logging:
         _setup_logging(namespace)
     call_args, call_kwargs = _build_call_args(sig, namespace, infos)
@@ -1435,6 +1490,78 @@ def run[T](
     if inspect.iscoroutine(result):
         return typing.cast(T, _run_coroutine(result))
     return typing.cast(T, result)
+
+
+def _render_commands_help(
+    prog: str,
+    commands: dict[str, Callable[..., Any]],
+    *,
+    file: Any = None,
+) -> None:
+    console = Console(file=file) if file is not None else Console()
+    console.print(Text("Usage: ", style="bold yellow"), end="")
+    console.print(Text(f"{prog} COMMAND [args...]"))
+    console.print()
+    console.print(f"Run `{prog} COMMAND --help` for a command's own help.")
+    table = Table(
+        title="▸ Commands", title_style="bold cyan", title_justify="left", show_lines=False
+    )
+    table.add_column("Name", style="bold green", no_wrap=True)
+    table.add_column("Description", style="white")
+    for name, func in commands.items():
+        doc = inspect.getdoc(func)
+        table.add_row(name, doc.splitlines()[0] if doc else "-")
+    console.print()
+    console.print(table)
+
+
+def run_one_of[T](
+    *funcs: Callable[..., T] | Callable[..., Awaitable[T]],
+    argv: Sequence[str] | None = None,
+    prog: str | None = None,
+    should_setup_logging: bool = True,
+) -> T:
+    """Run one of ``funcs`` as a CLI, picked by the first CLI word.
+
+    Each function's command name is its ``__name__`` with underscores shown
+    as hyphens (``run_pass`` is ``run-pass``); either spelling is accepted.
+    The remaining words are parsed against the chosen function exactly as
+    ``run`` would. With no word, or with ``-h``/``--help``, the commands are
+    listed with the first line of each docstring. An unknown name is an
+    argument error, and two functions with the same command name raise
+    ``YeetrError``.
+    """
+    commands: dict[str, Callable[..., T] | Callable[..., Awaitable[T]]] = {}
+    for func in funcs:
+        name = _snake_to_kebab(func.__name__)
+        if name in commands:
+            raise YeetrError(f"Two functions share the command name {name!r}.")
+        commands[name] = func
+    resolved_prog = prog or _default_prog()
+    raw_argv = list(sys.argv[1:]) if argv is None else list(argv)
+    if not raw_argv or raw_argv[0] in {"-h", "--help"}:
+        _render_commands_help(resolved_prog, commands)
+        sys.exit(0 if raw_argv else 2)
+    name = _snake_to_kebab(raw_argv[0])
+    if name not in commands:
+        _render_commands_help(resolved_prog, commands, file=sys.stderr)
+        console = Console(file=sys.stderr)
+        console.print()
+        console.print(Text("Errors:", style="bold red"))
+        console.print(
+            Text(
+                f"{resolved_prog}: error: unknown command {raw_argv[0]!r} "
+                f"(choose from {', '.join(commands)})",
+                style="red",
+            ),
+        )
+        sys.exit(2)
+    return run(
+        commands[name],
+        raw_argv[1:],
+        prog=f"{resolved_prog} {name}",
+        should_setup_logging=should_setup_logging,
+    )
 
 
 def _run_coroutine(coro: Any) -> Any:
