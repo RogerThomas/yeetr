@@ -11,9 +11,15 @@ body = """
 ### {{ group }}
 {% for commit in commits -%}
 {%- set lines = commit.message | split(pat="\n") -%}
-{%- set pr = lines | first | split(pat=" ") | nth(n=3) | trim_start_matches(pat="#") -%}
+{%- set first = lines | first -%}
+{%- if first is starting_with("Merge pull request ") -%}
+{%- set pr = first | split(pat=" ") | nth(n=3) | trim_start_matches(pat="#") -%}
 {%- set title = lines | slice(start=1) | join(sep=" ") | trim -%}
-* {{ title | default(value=lines | first) }} ([#{{ pr }}](https://github.com/RogerThomas/yeetr/pull/{{ pr }}))
+{%- else -%}
+{%- set pr = first | split(pat=" (#") | last | trim_end_matches(pat=")") -%}
+{%- set title = first | split(pat=" (#") | first -%}
+{%- endif -%}
+* {{ title | default(value=first) }} ([#{{ pr }}](https://github.com/RogerThomas/yeetr/pull/{{ pr }}))
 {% endfor %}
 {%- endfor %}
 {% endif %}
@@ -33,5 +39,8 @@ commit_parsers = [
   { message = "^Merge pull request #[0-9]+ from \\S+/release/next", skip = true },
   { message = "^Merge pull request #[0-9]+ from \\S+/dependabot/", group = "Dependencies" },
   { message = "^Merge pull request #[0-9]+ from ", group = "Changes" },
+  { message = "^Release [^\\n]* \\(#[0-9]+\\)", skip = true },
+  { message = "^chore\\(deps[^\\n]* \\(#[0-9]+\\)", group = "Dependencies" },
+  { message = "^[^\\n]* \\(#[0-9]+\\)", group = "Changes" },
   { message = ".*", skip = true },
 ]
