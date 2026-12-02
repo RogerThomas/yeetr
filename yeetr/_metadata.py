@@ -26,8 +26,8 @@ class Arg:
 
     ``converter`` supplies a custom converter: yeetr coerces the raw CLI string
     to the converter's single (annotated) parameter type, then calls the converter
-    to produce the value passed to the function. Not supported on ``list``,
-    ``tuple``, or variadic ``*args`` parameters.
+    to produce the value passed to the function. Not supported on variadic
+    ``*args``.
     """
 
     help: str | None = None
@@ -71,8 +71,7 @@ class Opt:
 
     ``converter`` supplies a custom converter: yeetr coerces the raw CLI string
     to the converter's single (annotated) parameter type, then calls the converter
-    to produce the value passed to the function. Not supported on ``list``
-    or ``tuple`` parameters.
+    to produce the value passed to the function.
     """
 
     alias: str | None = None
